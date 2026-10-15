@@ -1,5 +1,5 @@
 [core]
     remote = storage
 ['remote "storage"']
-    url = gdrive://110_i63zTnx8Wfcd2si_giK6wjqJ-Oc-x
+    url = gdrive://1seX9Hpl0b-IAQimSaVpXIpI7O3jzds9E
     gdrive_acknowledge_abuse = true
