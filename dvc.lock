@@ -1,0 +1,114 @@
+schema: '2.0'
+stages:
+  ingest:
+    cmd: python -m src.data.ingest --config configs/config.yaml
+    deps:
+    - path: configs/config.yaml
+      hash: md5
+      md5: 89905cdc6b18c4e83db44f84a3de0ad7
+      size: 1813
+    - path: src/data/ingest.py
+      hash: md5
+      md5: da9f8f79533da82885d6731343c3d15e
+      size: 3791
+    outs:
+    - path: data/raw/dvf_raw.csv
+      hash: md5
+      md5: 93187479c53164ba13555fcabb7288bc
+      size: 49154169
+  preprocess:
+    cmd: python -m src.data.preprocess --config configs/config.yaml
+    deps:
+    - path: configs/config.yaml
+      hash: md5
+      md5: 89905cdc6b18c4e83db44f84a3de0ad7
+      size: 1813
+    - path: data/raw/dvf_raw.csv
+      hash: md5
+      md5: 93187479c53164ba13555fcabb7288bc
+      size: 49154169
+    - path: src/data/preprocess.py
+      hash: md5
+      md5: 7afd3da64f65f31087892a3f63617620
+      size: 2854
+    outs:
+    - path: data/processed/dvf_clean.parquet
+      hash: md5
+      md5: 21b3c183b84226451265b64ce377f3a4
+      size: 3319788
+  build_features:
+    cmd: python -m src.features.build_features --config configs/config.yaml
+    deps:
+    - path: configs/config.yaml
+      hash: md5
+      md5: 89905cdc6b18c4e83db44f84a3de0ad7
+      size: 1813
+    - path: data/processed/dvf_clean.parquet
+      hash: md5
+      md5: 21b3c183b84226451265b64ce377f3a4
+      size: 3319788
+    - path: src/features/build_features.py
+      hash: md5
+      md5: a472022581eec1719a732d591d5dbca9
+      size: 3744
+    outs:
+    - path: data/features/test.parquet
+      hash: md5
+      md5: 885de6f4f61166c7c0442b9f156d95ec
+      size: 201348
+    - path: data/features/train.parquet
+      hash: md5
+      md5: f3803b8d6e5bcf8e51558a4b423f25b2
+      size: 749165
+    - path: models/preprocessor.pkl
+      hash: md5
+      md5: b693fffea1a15e562800800b522da693
+      size: 1403
+  train:
+    cmd: python -m src.models.train --config configs/config.yaml
+    deps:
+    - path: configs/config.yaml
+      hash: md5
+      md5: 89905cdc6b18c4e83db44f84a3de0ad7
+      size: 1813
+    - path: configs/model_params.yaml
+      hash: md5
+      md5: ffdfc2ce62c310865e3a4d2fe8683976
+      size: 325
+    - path: data/features/test.parquet
+      hash: md5
+      md5: 885de6f4f61166c7c0442b9f156d95ec
+      size: 201348
+    - path: data/features/train.parquet
+      hash: md5
+      md5: f3803b8d6e5bcf8e51558a4b423f25b2
+      size: 749165
+    - path: src/models/train.py
+      hash: md5
+      md5: 35ca17ed4ff625775f8d9db4a915a791
+      size: 2961
+    outs:
+    - path: models/model.pkl
+      hash: md5
+      md5: 97b42e2318ec39eac339188424e1093a
+      size: 486919089
+  evaluate:
+    cmd: python -m src.models.evaluate --config configs/config.yaml
+    deps:
+    - path: data/features/test.parquet
+      hash: md5
+      md5: 885de6f4f61166c7c0442b9f156d95ec
+      size: 201348
+    - path: models/model.pkl
+      hash: md5
+      md5: 97b42e2318ec39eac339188424e1093a
+      size: 486919089
+    - path: src/models/evaluate.py
+      hash: md5
+      md5: 80762de867c4a73b79493f07a29bddee
+      size: 1694
+    outs:
+    - path: reports/eval_metrics.json
+      hash: md5
+      md5: 1a9af93d25636a353f0cf8588b8a14b8
+      size: 92
