@@ -37,9 +37,6 @@ stages:
       - configs/model_params.yaml
     outs:
       - models/model.pkl
-    metrics:
-      - reports/eval_metrics.json:
-          cache: false
 
   evaluate:
     cmd: python -m src.models.evaluate --config configs/config.yaml
