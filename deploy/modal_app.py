@@ -1,0 +1,37 @@
+import modal
+
+APP_NAME = "projet-immobilier-api"
+
+image = (
+    modal.Image.debian_slim(python_version="3.11")
+    .pip_install(
+        "fastapi>=0.111.0",
+        "pydantic>=2.12.0,<3",
+        "pandas>=2.3.3,<3",
+        "numpy>=2.3.2,<3",
+        "scikit-learn>=1.8.0,<2",
+        "pyarrow>=22.0.0",
+        "joblib>=1.4.2",
+        "pyyaml>=6.0.2",
+    )
+    .env(
+        {
+            "MODEL_PATH": "/root/models/model.pkl",
+            "PREPROCESSOR_PATH": "/root/models/preprocessor.pkl",
+            "MODEL_VERSION": "modal",
+        }
+    )
+    .add_local_python_source("src")
+    .add_local_dir("configs", remote_path="/root/configs")
+    .add_local_dir("models", remote_path="/root/models")
+)
+
+app = modal.App(APP_NAME, image=image)
+
+
+@app.function(min_containers=0, scaledown_window=300)
+@modal.asgi_app()
+def fastapi_app():
+    from src.api.main import app as api
+
+    return api
