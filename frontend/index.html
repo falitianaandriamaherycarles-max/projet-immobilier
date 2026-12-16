@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Repères immobilier</title>
+  <meta name="description" content="Comparez le prix d'un bien au marché, trouvez les secteurs les plus vendus et comprenez les données de ventes (DVF).">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Cpath d='M7 24V15l9-7 9 7v9' fill='none' stroke='white' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M12 24v-6h8v6' fill='none' stroke='%23f47230' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#view">Aller au contenu</a>
+
+  <header class="topbar">
+    <a class="brand" href="#/comparer" aria-label="Repères immobilier, accueil">
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" class="brand-bg"/><path d="M7 24V15l9-7 9 7v9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M12 24v-6h8v6" fill="none" stroke="var(--mine)" stroke-width="2.6" stroke-linejoin="round"/></svg>
+      <span>Repères <em>immobilier</em></span>
+    </a>
+    <nav class="nav" aria-label="Pages">
+      <a href="#/comparer" data-route="comparer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V9M12 20V4M19 20v-8"/></svg><span>Comparer</span></a>
+      <a href="#/secteurs" data-route="secteurs">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg><span>Secteurs</span></a>
+      <a href="#/marche" data-route="marche">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9"/><path d="M3 21h18"/></svg><span>Marché</span></a>
+      <a href="#/comprendre" data-route="comprendre">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6"/></svg><span>Comprendre</span></a>
+    </nav>
+  </header>
+
+  <main id="view" tabindex="-1" aria-live="polite"></main>
+
+  <footer class="foot">
+    <p id="foot-meta">Données : ventes immobilières publiques (DVF).</p>
+    <p>Repères statistiques, pas une expertise : l'état du bien, l'étage ou les travaux ne figurent pas dans les données.</p>
+  </footer>
+
+  <div id="tip" class="tip" role="status" hidden></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

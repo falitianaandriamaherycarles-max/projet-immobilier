@@ -19,11 +19,15 @@ image = (
             "MODEL_PATH": "/root/models/model.pkl",
             "PREPROCESSOR_PATH": "/root/models/preprocessor.pkl",
             "MODEL_VERSION": "modal",
+            "FRONTEND_DIR": "/root/frontend",
+            "STATS_PATH": "/root/data/stats/stats.json",
         }
     )
     .add_local_python_source("src")
     .add_local_dir("configs", remote_path="/root/configs")
     .add_local_dir("models", remote_path="/root/models")
+    .add_local_dir("frontend", remote_path="/root/frontend")
+    .add_local_dir("data/stats", remote_path="/root/data/stats")
 )
 
 app = modal.App(APP_NAME, image=image)

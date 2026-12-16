@@ -18,13 +18,14 @@ Données DVF → DVC (versioning, remote Google Drive) → scikit-learn (entraî
 4. [DVC : remote Google Drive](#dvc--remote-google-drive)
 5. [Entraînement & tracking MLflow](#entraînement--tracking-mlflow)
 6. [API](#api)
-7. [Tests (local et Google Colab)](#tests-local-et-google-colab)
-8. [Déploiement sur Modal](#déploiement-sur-modal)
-9. [Services déployés et liens](#services-déployés-et-liens)
-10. [Monitoring](#monitoring)
-11. [Docker / docker-compose](#docker--docker-compose)
-12. [CI/CD](#cicd)
-13. [Structure du dépôt](#structure-du-dépôt)
+7. [Interface web (front)](#interface-web-front)
+8. [Tests (local et Google Colab)](#tests-local-et-google-colab)
+9. [Déploiement sur Modal](#déploiement-sur-modal)
+10. [Services déployés et liens](#services-déployés-et-liens)
+11. [Monitoring](#monitoring)
+12. [Docker / docker-compose](#docker--docker-compose)
+13. [CI/CD](#cicd)
+14. [Structure du dépôt](#structure-du-dépôt)
 
 ## Architecture
 
@@ -68,7 +69,7 @@ Etalab, un CSV par département et par année :
 https://files.data.gouv.fr/geo-dvf/latest/csv/{annee}/departements/{dept}.csv.gz
 ```
 
-> Cette URL peut évoluer. En cas d'échec de téléchargement, vérifiez
+> ⚠️ Cette URL peut évoluer. En cas d'échec de téléchargement, vérifiez
 > l'adresse courante sur la
 > [page du jeu de données](https://www.data.gouv.fr/fr/datasets/demandes-de-valeurs-foncieres/)
 > et mettez à jour `data.base_url` dans `configs/config.yaml`.
@@ -86,7 +87,7 @@ make features     # encodage, split train/test -> data/features/
 
 Les données et le modèle ne sont pas dans Git : DVC les versionne et les stocke dans
 un dossier Google Drive (remote `storage`). Le graphe des étapes est décrit dans `dvc.yaml`
-(`ingest → preprocess → build_features → train → evaluate`).
+(`ingest → preprocess → build_features → train → evaluate → stats`). L'étape `stats` calcule les agrégats affichés par l'interface web.
 
 ### 1. Configuration unique (une personne)
 
@@ -182,6 +183,62 @@ curl -X POST http://localhost:8000/predict \
 ```
 
 Documentation interactive : `http://localhost:8000/docs`.
+
+## Interface web (front)
+
+Une interface pensée pour le téléphone, sans compte ni installation, est servie par la même
+application FastAPI que l'API de prédiction (une seule URL, pas de CORS). Elle est en HTML/CSS/JS
+pur, sans dépendance externe : `frontend/`.
+
+| Page | Adresse | Ce qu'on y fait |
+|---|---|---|
+| **Comparer** | `/app/#/comparer` | Saisir un bien et son prix : position dans la fourchette du marché (secteur + taille comparable), écart à la médiane, estimation du modèle, secteurs voisins à ce prix, évolution du secteur |
+| **Secteurs** | `/app/#/secteurs` | Classer les codes postaux : les plus vendus, prix au m², évolution sur 12 mois, rendement brut estimé. Filtres par type, département et budget |
+| **Marché** | `/app/#/marche` | Chiffres clés, prix et volumes mois par mois, départements, effet de la taille et des pièces, saisonnalité, répartition des prix |
+| **Comprendre** | `/app/#/comprendre` | D'où viennent les données (DVF), nettoyage, lecture d'une médiane et d'une fourchette, limites, lexique |
+
+Un lien de comparaison est partageable : `/app/#/comparer?t=Appartement&cp=75015&s=55&p=520000`.
+
+### Comment ça marche
+
+```
+dvf_clean.parquet ──(src/analytics/build_stats.py, étape DVC `stats`)──▶ data/stats/stats.json
+                                                                              │
+                                  FastAPI : /stats/meta, /overview, /sectors, /sector/{cp}
+                                                                              │
+                                  frontend/ (servi sur /app/) ── /predict pour l'estimation du modèle
+```
+
+L'API ne lit jamais les données brutes : seulement des agrégats précalculés (quelques dizaines de Ko).
+Une vente qui porte sur plusieurs biens est écartée (le prix ne peut pas être attribué à un seul
+bien), et aucune statistique n'est publiée sous 10 ventes dans un secteur. Les seuils se règlent
+dans un bloc facultatif `analytics:` de `configs/config.yaml` (valeurs par défaut dans `build_stats.py`).
+
+### Lancer en local
+
+```bash
+dvc repro                  # ou : dvc pull ; make stats    (produit data/stats/stats.json)
+make api                   # puis ouvrir http://localhost:8000/   (redirige vers /app/)
+```
+
+### Mettre en ligne
+
+Le déploiement Modal embarque `frontend/` et `data/stats/` avec l'API : rien de plus à créer.
+
+```bash
+dvc repro                               # nouvelles données ou nouveau modèle -> nouveau stats.json
+modal deploy deploy/modal_app.py        # l'interface est sur  https://<workspace>--projet-immobilier-api-fastapi-app.modal.run/app/
+```
+
+Après un `modal deploy`, l'adresse racine `/` ouvre directement l'interface ; `/docs` reste la
+documentation de l'API.
+
+### À savoir
+
+- **Rendement** : les données publiques ne contiennent pas de loyers. Le classement part d'un loyer
+  supposé (réglable) et chaque secteur peut recevoir son loyer réel. C'est un rendement **brut**.
+- **Prix hors frais de notaire** : c'est ce que mesurent les ventes publiques.
+- Si `stats.json` est absent, les routes `/stats/*` répondent 503 avec le message « lancez `dvc repro` ».
 
 ## Tests (local et Google Colab)
 
@@ -333,11 +390,11 @@ et [modal.com/storage](https://modal.com/storage) (Volumes).
 
 | Changement | Commandes |
 |---|---|
-| Nouveau modèle | `dvc repro` → `dvc push` → `modal deploy deploy/modal_app.py` |
+| Nouveau modèle ou nouvelles données (API + interface) | `dvc repro` → `dvc push` → `modal deploy deploy/modal_app.py` |
 | Nouveau rapport de dérive | `make monitor` → `modal deploy deploy/modal_monitoring.py` |
 | Code de l'API modifié | `modal deploy deploy/modal_app.py` |
 
-> **Sécurité :** ces adresses sont **publiques**. Le rapport contient des statistiques issues des
+> ⚠️ **Sécurité :** ces adresses sont **publiques**. Le rapport contient des statistiques issues des
 > données DVF et MLflow n'a pas d'authentification : ne diffusez ces liens qu'à des personnes de
 > confiance, ou protégez-les (clé d'API dans `src/api/main.py`, `requires_proxy_auth=True` côté Modal).
 > Les applications s'éteignent après 5 minutes sans appel : le premier accès est alors plus lent.
@@ -397,12 +454,14 @@ projet-immobilier/
 │   ├── data/               ingestion + prétraitement
 │   ├── features/           feature engineering
 │   ├── models/             train / evaluate / predict
-│   ├── api/                FastAPI (schemas, model_loader, main)
+│   ├── analytics/          statistiques de marché pour le front (build_stats)
+│   ├── api/                FastAPI (schemas, model_loader, stats, main)
 │   └── monitoring/         rapport de dérive Evidently
-├── tests/                  tests unitaires (data, modèle, API)
+├── frontend/               interface web (index.html, styles.css, js/)
+├── tests/                  tests unitaires (data, modèle, API, statistiques)
 ├── docker/                 Dockerfiles (api, mlflow, evidently) + nginx.conf
 ├── configs/                config.yaml, model_params.yaml
-├── data/                   raw / processed / features (versionné DVC)
+├── data/                   raw / processed / features / stats (versionné DVC)
 ├── models/                 model.pkl, preprocessor.pkl (versionné DVC)
 ├── reports/                rapports Evidently + métriques
 ├── dvc.yaml / dvc.lock     pipeline DVC
@@ -421,4 +480,3 @@ Le fichier DVF contient des données à caractère personnel : consultez les
 conditions générales d'utilisation avant toute réutilisation en production
 (pas de ré-identification indirecte, pas d'indexation par des moteurs de
 recherche externes).
-

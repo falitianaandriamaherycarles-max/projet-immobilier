@@ -47,3 +47,13 @@ stages:
     metrics:
       - reports/eval_metrics.json:
           cache: false
+
+  stats:
+    cmd: python -m src.analytics.build_stats --config configs/config.yaml
+    deps:
+      - src/analytics/build_stats.py
+      - data/processed/dvf_clean.parquet
+      - reports/eval_metrics.json
+      - configs/config.yaml
+    outs:
+      - data/stats/stats.json

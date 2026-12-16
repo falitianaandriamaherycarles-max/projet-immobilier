@@ -1,4 +1,5 @@
-.PHONY: install ingest preprocess features train evaluate pipeline api test lint \
+# NB : `stats` alimente le front (data/stats/stats.json)
+.PHONY: install ingest preprocess features train evaluate stats pipeline api test lint \
         docker-build docker-up docker-down mlflow-ui monitor clean
 
 install:
@@ -19,8 +20,11 @@ train:
 evaluate:
 	python -m src.models.evaluate --config configs/config.yaml
 
-# Pipeline complet, de l'ingestion à l'évaluation (équivalent à `dvc repro`)
-pipeline: ingest preprocess features train evaluate
+stats:
+	python -m src.analytics.build_stats --config configs/config.yaml
+
+# Pipeline complet, de l'ingestion aux statistiques du front (équivalent à `dvc repro`)
+pipeline: ingest preprocess features train evaluate stats
 
 api:
 	uvicorn src.api.main:app --reload --port 8000

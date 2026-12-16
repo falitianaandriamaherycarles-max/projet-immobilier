@@ -14,6 +14,8 @@ venv/
 !/data/raw/.gitkeep
 !/data/processed/.gitkeep
 !/data/features/.gitkeep
+/data/stats/*
+!/data/stats/.gitkeep
 /models/*.pkl
 !/models/.gitkeep
 
