@@ -5,7 +5,7 @@ project:
 data:
   source: "data.gouv.fr - DVF (Demandes de Valeurs Foncières)"
   base_url: "https://files.data.gouv.fr/geo-dvf/latest/csv"
-  years: {start: 2014, end: 2025}
+  years: {start: 2021, end: 2025}
   departements: all   # modifiable
   raw_dir: "data/raw"
   processed_dir: "data/processed"

@@ -6,18 +6,20 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
+import pyarrow.parquet as pq
 import yaml
 from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import OneHotEncoder
 
 from src.data.geo import departement_from_code_postal
+from src.features.encoder import (
+    CATEGORICAL_FEATURES,
+    NUMERIC_FEATURES,
+    TARGET,
+    FeatureEncoder,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
-
-NUMERIC_FEATURES = ["surface_reelle_bati", "nombre_pieces_principales", "surface_terrain"]
-CATEGORICAL_FEATURES = ["type_local", "code_departement"]
-TARGET = "valeur_fonciere"
 
 
 def load_config(config_path: str) -> dict:
@@ -42,25 +44,13 @@ def build_feature_frame(df: pd.DataFrame) -> pd.DataFrame:
     return df[cols].dropna()
 
 
-def fit_preprocessor(df: pd.DataFrame) -> tuple[OneHotEncoder, list[str]]:
-    encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
-    encoder.fit(df[CATEGORICAL_FEATURES])
-    feature_names = (
-        NUMERIC_FEATURES
-        + ["annee_mutation", "mois_mutation"]
-        + list(encoder.get_feature_names_out(CATEGORICAL_FEATURES))
-    )
-    return encoder, feature_names
+def fit_preprocessor(df: pd.DataFrame) -> tuple[FeatureEncoder, list[str]]:
+    encoder = FeatureEncoder().fit(df)
+    return encoder, encoder.feature_names
 
 
-def transform(df: pd.DataFrame, encoder: OneHotEncoder) -> pd.DataFrame:
-    encoded = encoder.transform(df[CATEGORICAL_FEATURES])
-    encoded_df = pd.DataFrame(
-        encoded, columns=encoder.get_feature_names_out(CATEGORICAL_FEATURES), index=df.index
-    )
-    numeric_df = df[NUMERIC_FEATURES + ["annee_mutation", "mois_mutation"]].reset_index(drop=True)
-    encoded_df = encoded_df.reset_index(drop=True)
-    return pd.concat([numeric_df, encoded_df], axis=1)
+def transform(df: pd.DataFrame, encoder: FeatureEncoder) -> pd.DataFrame:
+    return encoder.transform(df)  # index 0..n-1, dans l'ordre des lignes de df
 
 
 def main(config_path: str = "configs/config.yaml"):
@@ -69,9 +59,13 @@ def main(config_path: str = "configs/config.yaml"):
     pp = cfg["preprocess"]
 
     clean_path = Path(dcfg["processed_dir"]) / "dvf_clean.parquet"
-    df = pd.read_parquet(clean_path)
+    # Seules les colonnes utiles sont lues : le fichier nettoyé peut contenir des millions de lignes.
+    wanted = ["date_mutation", "code_postal", TARGET, *NUMERIC_FEATURES, *CATEGORICAL_FEATURES]
+    available = set(pq.read_schema(clean_path).names)
+    df = pd.read_parquet(clean_path, columns=[c for c in wanted if c in available])
 
     feat_df = build_feature_frame(df)
+    del df
 
     train_df, test_df = train_test_split(feat_df, test_size=pp["test_size"], random_state=pp["random_state"])
 
@@ -79,14 +73,18 @@ def main(config_path: str = "configs/config.yaml"):
 
     X_train = transform(train_df, encoder)
     X_test = transform(test_df, encoder)
-    y_train = train_df[TARGET].reset_index(drop=True)
-    y_test = test_df[TARGET].reset_index(drop=True)
+    y_train = train_df[TARGET]
+    y_test = test_df[TARGET]
 
     out_dir = Path(dcfg["features_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    pd.concat([X_train, y_train.rename(TARGET)], axis=1).to_parquet(out_dir / "train.parquet", index=False)
-    pd.concat([X_test, y_test.rename(TARGET)], axis=1).to_parquet(out_dir / "test.parquet", index=False)
+    X_train[TARGET] = y_train.to_numpy()
+    X_test[TARGET] = y_test.to_numpy()
+    X_train.to_parquet(out_dir / "train.parquet", index=False)
+    X_test.to_parquet(out_dir / "test.parquet", index=False)
+    X_train = X_train.drop(columns=[TARGET])
+    X_test = X_test.drop(columns=[TARGET])
 
     models_dir = Path(cfg["train"]["model_dir"])
     models_dir.mkdir(parents=True, exist_ok=True)

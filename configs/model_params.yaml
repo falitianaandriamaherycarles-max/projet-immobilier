@@ -3,11 +3,13 @@
 model_type: random_forest
 
 random_forest:
-  n_estimators: 300
-  max_depth: 18
-  min_samples_split: 4
-  min_samples_leaf: 2
+  # Réglé pour plusieurs millions de lignes : des arbres sans limite de feuilles donneraient un modèle de
+  # plusieurs Go (mesuré : ~19 Mo par arbre à 4,3 M de lignes avec min_samples_leaf: 2).
+  n_estimators: 100
+  max_depth: 16
+  min_samples_leaf: 50
   max_features: 0.6
+  max_samples: 0.2      # chaque arbre voit 20 % des lignes (tirage avec remise)
   n_jobs: -1
   random_state: 42
 

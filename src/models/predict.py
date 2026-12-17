@@ -49,10 +49,7 @@ class PricePredictor:
             ]
         )
 
-        encoded = self.encoder.transform(raw[CATEGORICAL_FEATURES])
-        encoded_df = pd.DataFrame(encoded, columns=self.encoder.get_feature_names_out(CATEGORICAL_FEATURES))
-        numeric_df = raw[NUMERIC_FEATURES + ["annee_mutation", "mois_mutation"]]
-        X = pd.concat([numeric_df.reset_index(drop=True), encoded_df.reset_index(drop=True)], axis=1)
+        X = self.encoder.transform(raw)
 
         # Réaligne les colonnes sur celles vues à l'entraînement (au cas où)
         X = X.reindex(columns=self.feature_names, fill_value=0)

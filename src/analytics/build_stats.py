@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 import yaml
 
 from src.data.geo import departement_from_code_postal, normalize_code_postal, normalize_departement
@@ -319,7 +320,11 @@ def build_stats(
 def main(config_path: str = "configs/config.yaml", out_path: str = "data/stats/stats.json") -> Path:
     cfg = load_yaml(config_path)
     clean_path = Path(cfg["data"]["processed_dir"]) / "dvf_clean.parquet"
-    df = pd.read_parquet(clean_path)
+    # Seules les colonnes utiles sont lues : le fichier nettoyé peut contenir des millions de lignes.
+    wanted = ["date_mutation", "valeur_fonciere", "code_postal", "code_commune", "nom_commune", "code_departement",
+              "type_local", "surface_reelle_bati", "nombre_pieces_principales", "prix_m2"]  # fmt: skip
+    available = set(pq.read_schema(clean_path).names)
+    df = pd.read_parquet(clean_path, columns=[c for c in wanted if c in available])
 
     metrics_path = Path("reports/eval_metrics.json")
     metrics = json.loads(metrics_path.read_text(encoding="utf-8")) if metrics_path.exists() else None

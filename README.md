@@ -100,6 +100,11 @@ data:
 - L'ingestion lit les fichiers un par un et n'écrit que les ventes de maisons et d'appartements : la mémoire utilisée ne
   dépend pas du nombre de départements. Les fichiers téléchargés restent dans `data/raw/` (option
   `delete_downloads: true` pour les supprimer après lecture).
+- **Millions de lignes** : les variables du modèle sont encodées en 7 colonnes `float32` (le département devient son prix
+  médian au m² sur le jeu d'entraînement) et `configs/model_params.yaml` limite la taille des arbres. Mesuré sur 5,4 M de
+  lignes synthétiques : étape `features` en 6 s pour 1,6 Go de mémoire au pic, entraînement en 91 s sur 2 cœurs, modèle de
+  140 Mo (contre ~5,7 Go avec les anciens réglages). La mesure Evidently (`make monitor`) travaille sur un échantillon de
+  100 000 lignes (`monitoring.sample_size`).
 - Changer `config.yaml` relance toutes les étapes DVC (`dvc repro`), y compris l'entraînement.
 
 ## DVC : remote Google Drive

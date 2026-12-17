@@ -56,6 +56,13 @@ def main(config_path: str = "configs/config.yaml"):
     reference = load_or_empty(Path(mon["reference_data"]))
     current = load_or_empty(Path(mon["current_data"]))
 
+    # Evidently est lourd : sur plusieurs millions de lignes, un échantillon suffit pour détecter une dérive.
+    sample = int(mon.get("sample_size", 100_000))
+    if len(reference) > sample:
+        reference = reference.sample(sample, random_state=42)
+    if len(current) > sample:
+        current = current.sample(sample, random_state=42)
+
     if reference.empty or current.empty:
         raise RuntimeError(
             "Données de référence ou courantes manquantes. "

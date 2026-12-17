@@ -58,3 +58,21 @@ def test_train_and_evaluate_learns_signal(synthetic_features_df, tmp_path):
         nombre_pieces_principales=3,
     )
     assert prix > 0
+
+
+def test_preprocessor_pickle_references_importable_module(synthetic_features_df):
+    import pickle
+
+    encoder, _ = fit_preprocessor(synthetic_features_df)
+    assert b"src.features.encoder" in pickle.dumps(encoder)
+    assert b"__main__" not in pickle.dumps(encoder)
+
+
+def test_encoder_is_compact_and_handles_unknown_department(synthetic_features_df):
+    encoder, names = fit_preprocessor(synthetic_features_df)
+    X = transform(synthetic_features_df, encoder)
+    assert list(X.columns) == names and len(names) == 7  # plus de colonnes « one-hot » par département
+    assert (X.dtypes == "float32").all()
+    unseen = synthetic_features_df.iloc[:3].assign(code_departement="971")
+    level = transform(unseen, encoder)["dept_prix_m2"]
+    assert level.notna().all() and (level == encoder.default_level_).all()
