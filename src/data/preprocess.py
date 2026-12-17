@@ -7,8 +7,12 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
+from src.data.geo import normalize_code_postal, normalize_departement
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
+
+CHUNK_ROWS = 500_000
 
 
 def load_config(config_path: str) -> dict:
@@ -42,7 +46,9 @@ def clean_dvf(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     df = df.drop_duplicates()
 
     # 6. Types
-    df["code_postal"] = df["code_postal"].astype(str).str.zfill(5)
+    df["code_postal"] = normalize_code_postal(df["code_postal"])
+    if "code_departement" in df.columns:
+        df["code_departement"] = normalize_departement(df["code_departement"])
     if "nombre_pieces_principales" in df.columns:
         df["nombre_pieces_principales"] = df["nombre_pieces_principales"].fillna(0).astype(int)
     if "surface_terrain" in df.columns:
@@ -62,9 +68,21 @@ def main(config_path: str = "configs/config.yaml") -> Path:
     dcfg = cfg["data"]
 
     raw_path = Path(dcfg["raw_dir"]) / "dvf_raw.csv"
-    df = pd.read_csv(raw_path, low_memory=False)
-
-    clean = clean_dvf(df, cfg)
+    # Lecture par morceaux : la mémoire ne dépend pas de la taille du fichier consolidé.
+    # Les codes sont lus comme du texte (« 01 », « 2A », « 75015 » ne doivent pas devenir des nombres).
+    parts = [
+        clean_dvf(chunk, cfg)
+        for chunk in pd.read_csv(
+            raw_path,
+            low_memory=False,
+            chunksize=CHUNK_ROWS,
+            dtype={"code_postal": str, "code_commune": str, "code_departement": str},
+        )
+    ]
+    if not parts:
+        raise RuntimeError(f"Aucune ligne dans {raw_path} : relancez l'ingestion.")
+    clean = pd.concat(parts, ignore_index=True).drop_duplicates().reset_index(drop=True)
+    logger.info("Total après nettoyage : %d lignes", len(clean))
 
     out_dir = Path(dcfg["processed_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)

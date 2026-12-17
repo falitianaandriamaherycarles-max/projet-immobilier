@@ -12,14 +12,15 @@ export async function render(root) {
   const both = legendHtml(TYPES.map((t) => ({ cls: CLS[t], label: plural[t] })));
 
   const months = ov.monthly.map((r) => monthLabel(r.m));
-  const depts = ov.departements.filter((d) => TYPES.some((t) => d[t]));
+  const allDepts = ov.departements.filter((d) => TYPES.some((t) => d[t]));
+  const depts = allDepts.slice(0, 15); // le graphique montre les 15 départements les plus actifs ; le tableau les contient tous
   const sizeLabels = ov.surface_buckets.labels.map((l) => l.replace(" m²", ""));
   const sizeInsight = (() => {
     const a = ov.surface_buckets.Appartement, i0 = a.findIndex(Boolean), ref = a[3] || a[2];
     return i0 >= 0 && ref && i0 < 3 ? `Un appartement de ${ov.surface_buckets.labels[i0]} se vend en médiane ${pct((a[i0].m2 / ref.m2 - 1) * 100, 0)} au m² par rapport à un ${ov.surface_buckets.labels[a[3] ? 3 : 2]}.` : "";
   })();
   const seasonTop = (t) => ov.season[t].indexOf(Math.max(...ov.season[t]));
-  const dp = depts.filter((d) => d.Appartement).sort((a, b) => b.Appartement.m2 - a.Appartement.m2);
+  const dp = allDepts.filter((d) => d.Appartement).sort((a, b) => b.Appartement.m2 - a.Appartement.m2);
   const deptInsight = dp.length > 1 ? `Pour les appartements, le département ${dp[0].code} est le plus cher (${eurM2(dp[0].Appartement.m2)}) et le ${dp.at(-1).code} le moins cher (${eurM2(dp.at(-1).Appartement.m2)}).` : "";
 
   root.innerHTML = `
@@ -34,8 +35,8 @@ export async function render(root) {
         ${tableView(["Mois", "Appartements €/m²", "Maisons €/m²"], ov.monthly.map((r, i) => [months[i], r.Appartement.m2 ?? "—", r.Maison.m2 ?? "—"]))}</section>
       <section class="card"><header><h2>Nombre de ventes par mois</h2><p>Le volume dit si le marché est actif, donc si les prix sont solides</p></header>${both}<div class="chart" id="c-n"></div></section>
       <div class="grid2">
-        <section class="card"><header><h2>Par département</h2><p>Prix médian au m²</p></header>${both}<div class="chart" id="c-d"></div><p class="small muted">${esc(deptInsight)}</p>
-          ${tableView(["Département", "Appartements €/m²", "Maisons €/m²", "Ventes"], depts.map((d) => [d.code, d.Appartement ? int(d.Appartement.m2) : "—", d.Maison ? int(d.Maison.m2) : "—", int(d.n)]))}</section>
+        <section class="card"><header><h2>Par département</h2><p>Prix médian au m²${allDepts.length > depts.length ? ` · les ${depts.length} plus actifs` : ""}</p></header>${both}<div class="chart" id="c-d"></div><p class="small muted">${esc(deptInsight)}</p>
+          ${tableView(["Département", "Appartements €/m²", "Maisons €/m²", "Ventes"], allDepts.map((d) => [d.code, d.Appartement ? int(d.Appartement.m2) : "—", d.Maison ? int(d.Maison.m2) : "—", int(d.n)]))}</section>
         <section class="card"><header><h2>Selon la taille du bien</h2><p>Prix médian au m² par tranche de surface</p></header>${both}<div class="chart" id="c-s"></div><p class="small muted">${esc(sizeInsight)}</p></section>
         <section class="card"><header><h2>Selon le nombre de pièces</h2><p>Prix médian du bien entier</p></header>${both}<div class="chart" id="c-r"></div></section>
         <section class="card"><header><h2>Quand vend-on ?</h2><p>Ventes par mois de l'année</p></header>${both}<div class="chart" id="c-se"></div><p class="small muted">Mois le plus actif : ${esc(MONTHS[seasonTop("Appartement")])} pour les appartements, ${esc(MONTHS[seasonTop("Maison")])} pour les maisons.</p></section>

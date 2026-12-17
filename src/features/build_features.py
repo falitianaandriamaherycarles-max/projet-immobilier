@@ -10,6 +10,8 @@ import yaml
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OneHotEncoder
 
+from src.data.geo import departement_from_code_postal
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -33,7 +35,7 @@ def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
 def build_feature_frame(df: pd.DataFrame) -> pd.DataFrame:
     df = add_calendar_features(df)
     if "code_departement" not in df.columns and "code_postal" in df.columns:
-        df["code_departement"] = df["code_postal"].astype(str).str[:2]
+        df["code_departement"] = df["code_postal"].map(departement_from_code_postal)
 
     cols = NUMERIC_FEATURES + CATEGORICAL_FEATURES + ["annee_mutation", "mois_mutation", TARGET]
     cols = [c for c in cols if c in df.columns]

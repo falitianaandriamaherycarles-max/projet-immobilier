@@ -5,6 +5,8 @@ from typing import Optional
 import joblib
 import pandas as pd
 
+from src.data.geo import departement_from_code_postal
+
 NUMERIC_FEATURES = ["surface_reelle_bati", "nombre_pieces_principales", "surface_terrain"]
 CATEGORICAL_FEATURES = ["type_local", "code_departement"]
 
@@ -31,7 +33,7 @@ class PricePredictor:
         now = datetime.date.today()
         annee_mutation = annee_mutation or now.year
         mois_mutation = mois_mutation or now.month
-        code_departement = str(code_postal)[:2]
+        code_departement = departement_from_code_postal(code_postal)
 
         raw = pd.DataFrame(
             [

@@ -110,3 +110,14 @@ export function store(key, value) {
   } catch { /* stockage indisponible : l'interface fonctionne sans */ }
   return null;
 }
+
+// ---------- géographie ----------
+// Département d'un code postal : 75015 -> 75, 20090 -> 2A, 20200 -> 2B, 97100 -> 971.
+export function deptOf(cp) {
+  if (cp.startsWith("97") || cp.startsWith("98")) return cp.slice(0, 3);
+  if (cp.startsWith("20")) return +cp < 20200 ? "2A" : "2B";
+  return cp.slice(0, 2);
+}
+// « départements 75, 92 » pour une courte liste, « 97 départements » sinon.
+export const deptText = (meta) =>
+  meta.departements.length > 12 ? `${meta.departements.length} départements` : `départements ${meta.departements.join(", ")}`;

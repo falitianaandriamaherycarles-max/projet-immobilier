@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from src.data.geo import departement_from_code_postal, normalize_code_postal, normalize_departement
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -254,10 +256,13 @@ def build_stats(
     df = df.dropna(
         subset=["date_mutation", "prix_m2", "valeur_fonciere", "surface_reelle_bati", "code_postal"]
     )
-    df["code_postal"] = df["code_postal"].astype(str).str.zfill(5)
+    df["code_postal"] = normalize_code_postal(df["code_postal"])
     df["dept"] = (
-        df["code_departement"].astype(str) if "code_departement" in df.columns else df["code_postal"].str[:2]
+        normalize_departement(df["code_departement"])
+        if "code_departement" in df.columns
+        else df["code_postal"].map(departement_from_code_postal)
     )
+    df = df.dropna(subset=["dept"])
     df = df[df["type_local"].isin(TYPES)]
 
     df, excluded = keep_single_property_sales(df)

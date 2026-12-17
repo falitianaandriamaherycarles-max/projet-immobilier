@@ -83,6 +83,25 @@ make preprocess   # nettoyage, filtrage, prix au m² -> data/processed/
 make features     # encodage, split train/test -> data/features/
 ```
 
+### Choisir les années et les départements
+
+Dans `configs/config.yaml`, section `data` :
+
+```yaml
+data:
+  years: {start: 2014, end: 2024}      # ou une liste : [2023, 2024]
+  departements: all                    # les 97 départements couverts par DVF, ou une liste : ["75", "92", "2A", "971"]
+```
+
+- DVF ne couvre pas la Moselle (57), le Bas-Rhin (67), le Haut-Rhin (68) ni Mayotte (976) : `all` les exclut.
+- L'open data DVF commence en 2014 et ne conserve qu'une fenêtre glissante de 5 ans sur le site officiel : une année
+  introuvable (404) est signalée dans les logs et ignorée. Vérifiez qu'elle existe avant un long téléchargement :
+  `curl -sI https://files.data.gouv.fr/geo-dvf/latest/csv/2019/departements/75.csv.gz | head -1`
+- L'ingestion lit les fichiers un par un et n'écrit que les ventes de maisons et d'appartements : la mémoire utilisée ne
+  dépend pas du nombre de départements. Les fichiers téléchargés restent dans `data/raw/` (option
+  `delete_downloads: true` pour les supprimer après lecture).
+- Changer `config.yaml` relance toutes les étapes DVC (`dvc repro`), y compris l'entraînement.
+
 ## DVC : remote Google Drive
 
 Les données et le modèle ne sont pas dans Git : DVC les versionne et les stocke dans
@@ -451,7 +470,7 @@ projet-immobilier/
 │   └── modal_mlflow.py     serveur MLflow sur Modal (optionnel)
 ├── notebooks/             exploration pas à pas + 00_tests_colab.ipynb
 ├── src/
-│   ├── data/               ingestion + prétraitement
+│   ├── data/               ingestion + prétraitement + codes géographiques (geo.py)
 │   ├── features/           feature engineering
 │   ├── models/             train / evaluate / predict
 │   ├── analytics/          statistiques de marché pour le front (build_stats)

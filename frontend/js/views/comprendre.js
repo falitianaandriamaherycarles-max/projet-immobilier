@@ -1,5 +1,5 @@
 // Page « Comprendre » : d'où viennent les chiffres, comment les lire, quelles sont leurs limites.
-import { esc, api, int, eur, dateFr } from "../util.js";
+import { esc, api, int, eur, dateFr, deptText } from "../util.js";
 
 export async function render(root) {
   const meta = await api("/stats/meta");
@@ -14,7 +14,7 @@ export async function render(root) {
     <div class="stack">
       <section class="card prose"><h2>D'où viennent les prix</h2>
         <p>Les prix proviennent de la base publique <b>DVF</b> (« demandes de valeurs foncières ») : l'État y publie chaque vente immobilière enregistrée chez le notaire. Ce sont des <b>prix réellement payés</b>, pas des prix d'annonces.</p>
-        <p>Cette version couvre les ventes du <b>${esc(dateFr(meta.date_min))}</b> au <b>${esc(dateFr(meta.date_max))}</b>, dans les départements ${esc(meta.departements.join(", "))}.</p></section>
+        <p>Cette version couvre les ventes du <b>${esc(dateFr(meta.date_min))}</b> au <b>${esc(dateFr(meta.date_max))}</b> (${esc(deptText(meta))}).</p></section>
 
       <section class="card prose"><h2>Ce qu'on garde, ce qu'on écarte</h2>
         <ol class="steps">

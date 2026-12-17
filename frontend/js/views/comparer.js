@@ -1,5 +1,5 @@
 // Page « Comparer » : mon prix face au marché du secteur.
-import { $, esc, api, predict, eur, eurM2, int, pct, percentileOf, bucketIndex, debounce, store } from "../util.js";
+import { $, esc, api, predict, eur, eurM2, int, pct, percentileOf, bucketIndex, debounce, store, deptOf, deptText } from "../util.js";
 import { rangeStrip, histogram, lineChart, hbarChart, legendHtml, tableView } from "../charts.js";
 
 const PLURAL = { Appartement: "appartements", Maison: "maisons" };
@@ -31,7 +31,7 @@ export async function render(root, { query }) {
         <div class="field"><label for="cp">Code postal</label>
           <input id="cp" type="text" inputmode="numeric" maxlength="5" list="cps" placeholder="ex. 75015" aria-describedby="cph">
           <datalist id="cps">${options}</datalist>
-          <span class="hint" id="cph">${int(meta.sectors)} secteurs couverts (départements ${esc(meta.departements.join(", "))}).</span></div>
+          <span class="hint" id="cph">${int(meta.sectors)} secteurs couverts (${esc(deptText(meta))}).</span></div>
         <div class="row2">
           <div class="field"><label for="s">Surface</label><div class="unit"><input id="s" type="number" inputmode="decimal" min="9" max="500" step="1" placeholder="65"><span>m²</span></div></div>
           <div class="field"><label for="n">Pièces</label><input id="n" type="number" inputmode="numeric" min="1" max="12" step="1" placeholder="3"></div>
@@ -92,7 +92,7 @@ async function analyse({ meta, sectors, overview, state, cp, surface, prix }) {
   const type = state.t, plural = PLURAL[type], ppm = prix / surface;
   let sec = null;
   if (sectors.some((x) => x.cp === cp)) sec = await api(`/stats/sector/${cp}`);
-  const dept = (meta.departements.find((d) => cp.startsWith(d)) || cp.slice(0, 2));
+  const dept = deptOf(cp);
   const deptRow = overview.departements.find((d) => d.code === dept);
   const tb = sec?.types?.[type];
 
@@ -104,7 +104,7 @@ async function analyse({ meta, sectors, overview, state, cp, surface, prix }) {
   } else if (deptRow?.[type]) {
     q = deptRow[type].q; n = deptRow[type].n; kind = "dept"; what = `tous les ${plural}`; where = `département ${dept}`;
   } else {
-    return { html: `<div class="card empty"><b>Pas assez de ventes pour ce secteur</b>Aucune statistique fiable pour des ${plural} au ${esc(cp)}. Départements couverts : ${esc(meta.departements.join(", "))}.</div>`, mount() {} };
+    return { html: `<div class="card empty"><b>Pas assez de ventes pour ce secteur</b>Aucune statistique fiable pour des ${plural} au ${esc(cp)}. Couverture : ${esc(deptText(meta))}.</div>`, mount() {} };
   }
 
   const median = q[4], gap = ppm / median - 1, position = percentileOf(q, ppm);
