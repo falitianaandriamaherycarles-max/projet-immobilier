@@ -27,6 +27,8 @@ def make_df(n=240, seed=0):
             "type_local": rng.choice(["Appartement", "Maison"], n, p=[0.8, 0.2]),
             "surface_reelle_bati": surface,
             "nombre_pieces_principales": np.clip((surface / 22).round(), 1, 6),
+            "latitude": 48.85 + rng.normal(0, 0.01, n),
+            "longitude": 2.30 + rng.normal(0, 0.01, n),
         }
     )
     df["prix_m2"] = df["valeur_fonciere"] / df["surface_reelle_bati"]
@@ -91,3 +93,18 @@ def test_stats_unavailable_returns_503(tmp_path, monkeypatch):
     from src.api.main import app
 
     assert TestClient(app).get("/stats/meta").status_code == 503
+
+
+def test_sectors_have_position_and_departements_have_evolution():
+    stats = build_stats(make_df(), CFG)
+    for entry in stats["sectors"].values():
+        assert 48.5 < entry["lat"] < 49.2 and 2.0 < entry["lon"] < 2.6
+    for row in stats["overview"]["departements"]:
+        assert set(row["evo"]) == {"all", "Maison", "Appartement"}
+        assert row["all"]["n"] == row["n"]
+
+
+def test_sector_without_coordinates_is_still_published():
+    df = make_df().drop(columns=["latitude", "longitude"])
+    stats = build_stats(df, CFG)
+    assert stats["sectors"] and all("lat" not in e for e in stats["sectors"].values())

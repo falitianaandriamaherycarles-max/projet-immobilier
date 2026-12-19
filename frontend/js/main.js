@@ -1,14 +1,16 @@
-// Routeur minimal par hash : #/comparer, #/secteurs[/code_postal], #/marche, #/comprendre
+// Routeur minimal par hash : #/comparer, #/secteurs[/code_postal], #/carte[/departement], #/marche, #/comprendre
 import { $, $$, api, dateFr, int, esc } from "./util.js";
 import { hideTip } from "./charts.js";
+import "./chat.js";
 
 const routes = {
   comparer: () => import("./views/comparer.js"),
   secteurs: () => import("./views/secteurs.js"),
+  carte: () => import("./views/carte.js"),
   marche: () => import("./views/marche.js"),
   comprendre: () => import("./views/comprendre.js"),
 };
-const titles = { comparer: "Comparer un prix", secteurs: "Secteurs", marche: "Le marché", comprendre: "Comprendre les données" };
+const titles = { comparer: "Comparer un prix", secteurs: "Secteurs", carte: "Carte des ventes", marche: "Le marché", comprendre: "Comprendre les données" };
 
 let current = null;
 async function go() {
@@ -19,11 +21,11 @@ async function go() {
   $$(".nav a").forEach((a) => (a.dataset.route === name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   document.title = `${titles[name]} · Repères immobilier`;
   const view = $("#view");
-  if (!(name === current && name === "secteurs")) view.innerHTML = '<p class="loading">Chargement…</p>';
+  if (!(name === current && (name === "secteurs" || name === "carte"))) view.innerHTML = '<p class="loading">Chargement…</p>';
   try {
     const mod = await routes[name]();
     if (location.hash.replace(/^#/, "").split("?")[0] !== path) return; // navigation plus récente
-    if (name === current && mod.update) { mod.update({ arg }); return; }
+    if (name === current && mod.update) { mod.update({ arg, query: new URLSearchParams(qs) }); return; }
     current = name;
     await mod.render(view, { arg, query: new URLSearchParams(qs) });
     if (!arg) scrollTo({ top: 0 });

@@ -45,7 +45,7 @@ def compact_sector(entry: dict) -> dict:
         t: {k: v for k, v in b.items() if k in ("n", "m2", "price", "surface", "q")}
         for t, b in entry["types"].items()
     }
-    return {
+    out = {
         "cp": entry["cp"],
         "nom": entry["nom"],
         "dept": entry["dept"],
@@ -53,6 +53,9 @@ def compact_sector(entry: dict) -> dict:
         "types": types,
         "evo": entry["evo"],
     }
+    if "lat" in entry:
+        out["lat"], out["lon"] = entry["lat"], entry["lon"]
+    return out
 
 
 @router.get("/meta", summary="Informations sur les données et le nettoyage")

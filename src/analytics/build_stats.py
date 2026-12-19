@@ -120,6 +120,17 @@ def subset(df: pd.DataFrame, t: str) -> pd.DataFrame:
     return df if t == "all" else df[df["type_local"] == t]
 
 
+def centroid(g: pd.DataFrame) -> tuple[float, float] | None:
+    """Position du secteur : médiane des coordonnées des ventes (robuste aux adresses aberrantes)."""
+    if "latitude" not in g.columns or "longitude" not in g.columns:
+        return None
+    pts = g[["latitude", "longitude"]].apply(pd.to_numeric, errors="coerce").dropna()
+    pts = pts[pts["latitude"].between(-30, 55) & pts["longitude"].between(-65, 60)]
+    if pts.empty:
+        return None
+    return round(float(pts["latitude"].median()), 3), round(float(pts["longitude"].median()), 3)
+
+
 def sector_entry(g: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> dict | None:
     nom = (
         g["nom_commune"].mode().iat[0]
@@ -134,6 +145,9 @@ def sector_entry(g: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> di
         "types": {},
         "evo": {},
     }
+    pos = centroid(g)
+    if pos:
+        entry["lat"], entry["lon"] = pos
     for t in ["all", *TYPES]:
         gt = subset(g, t)
         if len(gt) < th["min_sales_sector"]:
@@ -187,6 +201,11 @@ def overview(df: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> dict:
         for t in TYPES:
             gt = g[g["type_local"] == t]
             row[t] = block(gt) if len(gt) >= th["min_sales_sector"] else None
+        row["evo"] = {
+            t: evolution(subset(g, t), end, th["min_sales_evolution"]) if len(subset(g, t)) else None
+            for t in ["all", *TYPES]
+        }
+        row["all"] = block(g)
         depts.append(row)
     out["departements"] = sorted(depts, key=lambda r: -r["n"])
 
@@ -322,7 +341,7 @@ def main(config_path: str = "configs/config.yaml", out_path: str = "data/stats/s
     clean_path = Path(cfg["data"]["processed_dir"]) / "dvf_clean.parquet"
     # Seules les colonnes utiles sont lues : le fichier nettoyé peut contenir des millions de lignes.
     wanted = ["date_mutation", "valeur_fonciere", "code_postal", "code_commune", "nom_commune", "code_departement",
-              "type_local", "surface_reelle_bati", "nombre_pieces_principales", "prix_m2"]  # fmt: skip
+              "type_local", "surface_reelle_bati", "nombre_pieces_principales", "prix_m2", "latitude", "longitude"]  # fmt: skip
     available = set(pq.read_schema(clean_path).names)
     df = pd.read_parquet(clean_path, columns=[c for c in wanted if c in available])
 

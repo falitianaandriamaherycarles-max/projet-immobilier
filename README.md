@@ -218,9 +218,11 @@ pur, sans dépendance externe : `frontend/`.
 |---|---|---|
 | **Comparer** | `/app/#/comparer` | Saisir un bien et son prix : position dans la fourchette du marché (secteur + taille comparable), écart à la médiane, estimation du modèle, secteurs voisins à ce prix, évolution du secteur |
 | **Secteurs** | `/app/#/secteurs` | Classer les codes postaux : les plus vendus, prix au m², évolution sur 12 mois, rendement brut estimé. Filtres par type, département et budget |
+| **Carte** | `/app/#/carte` | Carte de France des ventes par département (ventes, prix au m², évolution), puis zoom sur un département pour voir ses secteurs |
 | **Marché** | `/app/#/marche` | Chiffres clés, prix et volumes mois par mois, départements, effet de la taille et des pièces, saisonnalité, répartition des prix |
 | **Comprendre** | `/app/#/comprendre` | D'où viennent les données (DVF), nettoyage, lecture d'une médiane et d'une fourchette, limites, lexique |
 
+Un assistant de conversation est disponible sur toutes les pages (bouton « Assistant » en bas à droite).
 Un lien de comparaison est partageable : `/app/#/comparer?t=Appartement&cp=75015&s=55&p=520000`.
 
 ### Comment ça marche
@@ -237,6 +239,75 @@ L'API ne lit jamais les données brutes : seulement des agrégats précalculés 
 Une vente qui porte sur plusieurs biens est écartée (le prix ne peut pas être attribué à un seul
 bien), et aucune statistique n'est publiée sous 10 ventes dans un secteur. Les seuils se règlent
 dans un bloc facultatif `analytics:` de `configs/config.yaml` (valeurs par défaut dans `build_stats.py`).
+
+### Carte
+
+`/app/#/carte` affiche les ventes sur une carte de France, sans service de cartes externe (les contours
+sont dans `frontend/data/departements.json`, 91 Ko).
+
+- **France entière** : chaque département est coloré selon le nombre de ventes, le prix médian au m²
+  ou l'évolution sur 12 mois, pour tous les biens, les appartements ou les maisons. Le niveau
+  « Secteurs » remplace les départements par une bulle par code postal (taille = nombre de ventes).
+- **Par département** : touchez un département (ou `/app/#/carte/69`) pour zoomer et voir ses secteurs, avec leur classement.
+- **Outre-mer** : Guadeloupe, Martinique, Guyane et La Réunion sont dans des vignettes sous la carte.
+- Les zones hachurées n'ont pas assez de ventes publiées. La Moselle, le Bas-Rhin, le Haut-Rhin et Mayotte
+  ne figurent pas dans DVF.
+- Un lien `/app/#/carte/69?cps=69003,69100` surligne des secteurs : c'est celui que donne l'assistant.
+
+Les positions des secteurs viennent des coordonnées des ventes (médiane par code postal), écrites dans
+`stats.json` par l'étape `stats`. Après une mise à jour du code, relancez `dvc repro` (ou `make stats`) pour les obtenir.
+
+### Assistant
+
+Le bouton « Assistant » ouvre une conversation qui répond à trois familles de questions :
+
+| Question | Exemple | Ce que fait l'assistant |
+|---|---|---|
+| Selon mon budget | « Où acheter une maison avec 300 000 € dans le Rhône ? » | Secteurs où le prix médian au m² × la surface reste dans le budget, classés par ventes, prix ou évolution |
+| Selon l'estimation du calcul | « Où mon appartement de 60 m² est le plus avantageux ? » | Secteurs dont le prix du marché est le plus sous l'estimation du modèle |
+| Selon les ventes | « Secteurs les plus vendus pour un appartement » | Secteurs avec le plus de transactions, avec filtre par département |
+
+Il retient le contexte (« et dans le Rhône ? ») et renvoie des liens vers la fiche du secteur et vers la carte.
+Sans surface, il suppose la surface médiane du type de bien et le dit. Les données DVF n'ont pas de loyers : il
+explique cette limite quand on lui parle de rendement.
+
+**Deux modes, choisis automatiquement :**
+
+- **Règles** (par défaut) : gratuit, aucune clé, les questions sont comprises par mots-clés (budget, surface,
+  type de bien, département, commune). Vocabulaire limité aux formulations prévues.
+- **IA** (facultatif) : un modèle de langage mène la conversation, mais il n'a que les mêmes outils de calcul :
+  les chiffres viennent toujours des statistiques. En cas d'erreur ou de quota épuisé, l'assistant retombe
+  sur le mode règles. Il se branche sur toute API « compatible OpenAI », donc sur des **offres gratuites**
+  (sans carte bancaire, avec des quotas) ou sur Claude (payant) :
+
+| Fournisseur | Variables à définir | Coût |
+|---|---|---|
+| **Groq** (défaut) | `CHAT_API_KEY` | Offre gratuite, quotas par minute et par jour |
+| **Google Gemini** | `CHAT_API_KEY`, `CHAT_API_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, `CHAT_MODEL=gemini-2.5-flash` | Offre gratuite, quotas |
+| **OpenRouter** | `CHAT_API_KEY`, `CHAT_API_URL=https://openrouter.ai/api/v1`, `CHAT_MODEL=<un modèle « :free »>` | Modèles gratuits, quotas faibles |
+| **Claude** | `ANTHROPIC_API_KEY` | Payant à l'usage (crédits à acheter) |
+
+Les quotas et les modèles gratuits changent : vérifiez-les sur le site du fournisseur. Les offres gratuites
+peuvent réutiliser les messages pour améliorer leurs modèles : ne tapez aucune donnée personnelle.
+`CHAT_MODEL` choisit le modèle (défaut `openai/gpt-oss-120b`, sur Groq), `CHAT_DAILY_LIMIT` plafonne le nombre
+de questions envoyées à l'IA par jour et par conteneur (200 par défaut ; le compteur repart à zéro quand
+le conteneur redémarre, ce n'est donc pas une limite stricte).
+
+Activer le mode IA gratuit sur Modal (la clé n'est jamais dans le code ni dans Git) :
+
+```bash
+# 1. Créer une clé gratuite sur console.groq.com (sans carte bancaire), puis :
+modal secret create chat-llm CHAT_API_KEY=gsk_xxx
+# 2. Déployer avec le secret
+USE_AI_CHAT=1 modal deploy deploy/modal_app.py                       # Mac / Linux
+$env:USE_AI_CHAT="1"; modal deploy deploy/modal_app.py               # Windows PowerShell
+```
+
+Pour un autre fournisseur, ajoutez ses variables au même secret
+(`modal secret create chat-llm CHAT_API_KEY=... CHAT_API_URL=... CHAT_MODEL=...`). Pour Claude :
+`modal secret create anthropic-api ANTHROPIC_API_KEY=...` puis `USE_CLAUDE_CHAT=1 modal deploy ...`.
+Redéployez sans ces variables pour revenir au mode règles. `GET /chat/status` indique le mode actif.
+Les messages sont limités à 500 caractères et à 20 par minute et par adresse IP.
 
 ### Lancer en local
 
@@ -479,9 +550,10 @@ projet-immobilier/
 │   ├── features/           feature engineering
 │   ├── models/             train / evaluate / predict
 │   ├── analytics/          statistiques de marché pour le front (build_stats)
-│   ├── api/                FastAPI (schemas, model_loader, stats, main)
+│   ├── api/                FastAPI (schemas, model_loader, stats, chat, main)
 │   └── monitoring/         rapport de dérive Evidently
-├── frontend/               interface web (index.html, styles.css, js/)
+├── frontend/               interface web (index.html, styles.css, js/, data/departements.json)
+├── scripts/                make_departements_geo.py : fabrique les contours de la carte
 ├── tests/                  tests unitaires (data, modèle, API, statistiques)
 ├── docker/                 Dockerfiles (api, mlflow, evidently) + nginx.conf
 ├── configs/                config.yaml, model_params.yaml
@@ -497,6 +569,10 @@ projet-immobilier/
 ```
 
 ## Licence des données
+
+Les contours de la carte (`frontend/data/departements.json`) sont dérivés de
+[france-geojson](https://github.com/gregoiredavid/france-geojson) (Grégoire David), d'après IGN Admin Express,
+sous Licence Ouverte. Les coordonnées ont été simplifiées pour l'affichage.
 
 Les données DVF sont publiées sous
 [Licence Ouverte / Open Licence](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).

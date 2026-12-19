@@ -5,9 +5,11 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from src.api.chat import router as chat_router
 from src.api.model_loader import MODEL_VERSION, get_predictor
 from src.api.schemas import HealthResponse, PredictionRequest, PredictionResponse
 from src.api.stats import router as stats_router
@@ -21,7 +23,9 @@ app = FastAPI(
     version="1.0.0",
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=1000)  # /stats/sectors pèse plusieurs Mo sur toute la France
 app.include_router(stats_router)
+app.include_router(chat_router)
 
 TYPES_VALIDES = {"Maison", "Appartement"}
 FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", "frontend"))
