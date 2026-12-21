@@ -4,6 +4,9 @@ import modal
 
 APP_NAME = "projet-immobilier-api"
 
+USE_AI_CHAT = os.environ.get("USE_AI_CHAT") == "1"
+USE_CLAUDE_CHAT = os.environ.get("USE_CLAUDE_CHAT") == "1"
+
 image = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install(
@@ -15,7 +18,7 @@ image = (
         "pyarrow>=22.0.0",
         "joblib>=1.4.2",
         "pyyaml>=6.0.2",
-        "httpx>=0.27.0",  # assistant : appels à l'API Claude (mode IA, facultatif)
+        "httpx>=0.27.0",
     )
     .env(
         {
@@ -24,6 +27,8 @@ image = (
             "MODEL_VERSION": "modal",
             "FRONTEND_DIR": "/root/frontend",
             "STATS_PATH": "/root/data/stats/stats.json",
+            "USE_AI_CHAT": "1" if USE_AI_CHAT else "0",
+            "USE_CLAUDE_CHAT": "1" if USE_CLAUDE_CHAT else "0",
         }
     )
     .add_local_python_source("src")
@@ -35,14 +40,10 @@ image = (
 
 app = modal.App(APP_NAME, image=image)
 
-
-# Assistant en « mode IA » (facultatif). Sans cela, il fonctionne en mode « règles » : gratuit, sans clé.
-#   Offre gratuite (Groq, Gemini...) : modal secret create chat-llm CHAT_API_KEY=...   puis  USE_AI_CHAT=1 modal deploy ...
-#   Claude (payant)                  : modal secret create anthropic-api ANTHROPIC_API_KEY=...  puis  USE_CLAUDE_CHAT=1 modal deploy ...
 SECRETS = []
-if os.environ.get("USE_AI_CHAT") == "1":
+if USE_AI_CHAT:
     SECRETS.append(modal.Secret.from_name("chat-llm"))
-if os.environ.get("USE_CLAUDE_CHAT") == "1":
+if USE_CLAUDE_CHAT:
     SECRETS.append(modal.Secret.from_name("anthropic-api"))
 
 
