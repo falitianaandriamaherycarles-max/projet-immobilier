@@ -240,6 +240,10 @@ circle.bb { stroke: var(--surface); stroke-width: .6px; vector-effect: non-scali
 circle.bb.hl { stroke: var(--mine); stroke-width: 2.6px; opacity: 1; }
 circle.bb.pick { stroke: var(--ink); stroke-width: 2.6px; opacity: 1; }
 circle.bb.nodata { fill: var(--grid); }
+circle.ring { fill: none; stroke: var(--mine); stroke-width: 2.6px; vector-effect: non-scaling-stroke; pointer-events: none; }
+path.dp.hl { stroke: var(--mine); stroke-width: 3px; }
+text.lb { fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-linejoin: round; text-anchor: middle; font-weight: 600; pointer-events: none; }
+.reading { margin: 0 0 10px; line-height: 1.5; }
 .k0 { fill: var(--r0); } .k1 { fill: var(--r1); } .k2 { fill: var(--r2); } .k3 { fill: var(--r3); } .k4 { fill: var(--r4); } .k5 { fill: var(--r5); }
 .dv0 { fill: var(--d0); } .dv1 { fill: var(--d1); } .dv2 { fill: var(--d2); } .dv3 { fill: var(--d3); } .dv4 { fill: var(--d4); }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

@@ -48,6 +48,8 @@ export async function render(root, { arg = "", query }) {
   const rows = new Map(ov.departements.map((r) => [r.code, r]));
   const located = secs.filter((s) => s.lat != null);
   const secByCp = new Map(secs.map((s) => [s.cp, s]));
+  const hasPos = located.length > 0;
+  const hlDepts = () => new Set([...hl].map((cp) => secByCp.get(cp)?.dept).filter(Boolean));
 
   root.innerHTML = `
     <div class="page-head">
@@ -66,6 +68,8 @@ export async function render(root, { arg = "", query }) {
       <div class="carte-layout">
         <section class="card">
           <header><h2 id="maptitle"></h2><a id="back" href="#/carte" hidden>← France entière</a></header>
+          <p class="reading" id="reading"></p>
+          <div id="alert"></div>
           <div class="map" id="mapbox"></div>
           <div id="dom"></div>
           <div id="legend"></div>
@@ -120,7 +124,7 @@ export async function render(root, { arg = "", query }) {
     const breaks = quantileBreaks(values);
     return { cls: (v) => (v == null ? null : "k" + breaks.filter((b) => v >= b).length), breaks, diverging: false };
   }
-  function legendHtml(c) {
+  function legendHtml(c, bubbles) {
     const m = st.metric;
     const n = c.diverging ? 5 : c.breaks.length + 1;
     const labels = [];
@@ -131,17 +135,38 @@ export async function render(root, { arg = "", query }) {
       else labels.push(`${fmtShort(m, c.breaks[i - 1])} – ${fmtShort(m, c.breaks[i])}`);
     }
     const sw = labels.map((l, i) => `<span><i style="background:var(--${c.diverging ? "d" : "r"}${i})"></i>${esc(l)}</span>`).join("");
-    return `<p class="small muted" style="margin-top:10px"><b>${esc(METRICS[m].long)}</b>${m === "m2" ? " (€/m²)" : ""}</p><div class="lg">${sw}<span><i class="nodata"></i>pas assez de ventes</span></div>`;
+    const size = bubbles ? `<p class="small muted" style="margin-top:6px">Un cercle est un secteur (code postal) : plus il est grand, plus il y a eu de ventes.</p>` : "";
+    return `<p class="small muted" style="margin-top:10px"><b>${esc(METRICS[m].long)}</b>${m === "m2" ? " (€/m²)" : ""}</p><div class="lg">${sw}<span><i class="nodata"></i>pas assez de ventes</span></div>${size}`;
+  }
+
+  // ---- phrase de lecture en français courant
+  function readingHtml(focusD) {
+    const t = TYPE_LABEL[st.type].toLowerCase();
+    const src = focusD
+      ? secs.filter((s) => s.dept === zoom).map((s) => ({ name: s.nom || s.cp, b: s.types[st.type], evo: s.evo?.[st.type] }))
+      : ov.departements.map((r) => ({ name: depts.get(r.code)?.n || r.code, b: st.type === "all" ? r.all : r[st.type], evo: r.evo?.[st.type] }));
+    const it = src.filter((x) => x.b && x.b.n);
+    if (!it.length) return "";
+    const by = (f, dir) => it.filter((x) => f(x) != null).sort((a, b) => dir * (f(a) - f(b)))[0];
+    const act = by((x) => x.b.n, -1), cher = by((x) => x.b.m2, -1), bon = by((x) => x.b.m2, 1), hausse = by((x) => x.evo, -1);
+    const where = focusD ? `Dans ${esc(focusD.n)}` : "En France";
+    const parts = [`on vend le plus à <b>${esc(act.name)}</b> (${int(act.b.n)} ventes)`];
+    if (cher) parts.push(`le plus cher à <b>${esc(cher.name)}</b> (${eurM2(cher.b.m2)})`);
+    if (bon && bon !== cher) parts.push(`le moins cher à <b>${esc(bon.name)}</b> (${eurM2(bon.b.m2)})`);
+    if (hausse && hausse.evo > 0) parts.push(`les prix montent le plus à <b>${esc(hausse.name)}</b> (${pct(hausse.evo)} sur 12 mois)`);
+    return `${where}, pour ${esc(t)} : ${parts.join(" ; ")}.`;
   }
 
   // ---- dessin d'une scène SVG (carte principale ou vignette d'outre-mer)
   function scene({ codes, view, c, cls, bubbles, px, focus, tile }) {
+    const hlDeptSet = hlDepts();
     const paths = codes.map((code) => {
       const d = depts.get(code);
       const k = bubbles ? "" : cls.cls(deptValue(code)) || "nodata";
       const dim = focus && code !== focus ? " dim" : "";
       const on = sel?.kind === "dept" && sel.id === code ? " sel" : "";
-      return `<path class="dp ${bubbles ? "plain" : k}${dim}${on}" data-code="${esc(code)}" d="${deptPath(d, c)}"><title>${esc(d.n)}</title></path>`;
+      const hd = !hasPos && hlDeptSet.has(code) ? " hl" : "";
+      return `<path class="dp ${bubbles ? "plain" : k}${dim}${on}${hd}" data-code="${esc(code)}" d="${deptPath(d, c)}"><title>${esc(d.n)}</title></path>`;
     }).join("");
     let circles = "";
     const list = [];
@@ -149,20 +174,33 @@ export async function render(root, { arg = "", query }) {
       const maxN = Math.max(1, ...bubbles.map((s) => s.types[st.type]?.n || 0));
       const rmax = tile ? 5 : focus ? 11 : 6.5, rmin = tile ? 1.6 : focus ? 3 : 1.6;
       const sorted = [...bubbles].sort((a, b) => (b.types[st.type]?.n || 0) - (a.types[st.type]?.n || 0));
-      circles = sorted.map((s) => {
+      const order = [...sorted.filter((s) => !hl.has(s.cp)), ...sorted.filter((s) => hl.has(s.cp))];
+      const rings = [];
+      circles = order.map((s) => {
         const x = s.lon * c, y = -s.lat;
         if (x < view.x || x > view.x + view.w || y < view.y || y > view.y + view.h) return "";
-        const r = (rmin + Math.sqrt((s.types[st.type]?.n || 0) / maxN) * (rmax - rmin)) / px;
-        list.push({ x, y, s });
-        const flag = (hl.has(s.cp) ? " hl" : "") + (sel?.kind === "sect" && sel.id === s.cp ? " pick" : "");
+        const on = hl.has(s.cp);
+        const r = Math.max(on ? 5 : 0, rmin + Math.sqrt((s.types[st.type]?.n || 0) / maxN) * (rmax - rmin)) / px;
+        list.push({ x, y, s, r });
+        if (on) rings.push(`<circle class="ring" cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" r="${(r + 4 / px).toFixed(3)}"/>`);
+        const flag = (on ? " hl" : "") + (sel?.kind === "sect" && sel.id === s.cp ? " pick" : "");
         return `<circle class="bb ${cls.cls(sectorValue(s)) || "nodata"}${flag}" cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" r="${r.toFixed(3)}"/>`;
-      }).join("");
+      }).join("") + rings.join("");
+    }
+    let labels = "";
+    const tag = (x, y, dy, name) => `<text class="lb" x="${x.toFixed(3)}" y="${(y + dy).toFixed(3)}" style="font-size:${(11 / px).toFixed(3)}px;stroke-width:${(3 / px).toFixed(3)}px">${esc(name.length > 18 ? name.slice(0, 17) + "…" : name)}</text>`;
+    if (bubbles && focus) {
+      const top = [...list].sort((a, b) => (b.s.types[st.type]?.n || 0) - (a.s.types[st.type]?.n || 0)).slice(0, 6);
+      labels = top.map((b) => tag(b.x, b.y, -(b.r + 3 / px), b.s.nom || b.s.cp)).join("");
+    } else if (!bubbles && !focus && !tile) {
+      const top = codes.map((code) => ({ code, v: deptValue(code) })).filter((x) => x.v != null).sort((a, b) => b.v - a.v).slice(0, 6);
+      labels = top.map((x) => { const bb = bboxOf(depts.get(x.code), c); return tag(bb.x + bb.w / 2, bb.y + bb.h / 2, 0, depts.get(x.code).n); }).join("");
     }
     return {
       list,
       html: `<svg viewBox="${view.x.toFixed(3)} ${view.y.toFixed(3)} ${view.w.toFixed(3)} ${view.h.toFixed(3)}" role="img" aria-label="${esc(tile ? depts.get(codes[0]).n : "Carte de France")}" ${tile ? `data-tile="${esc(codes[0])}"` : ""}>
         ${tile ? "" : `<defs><pattern id="nd" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--surface-2)"/><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--line)" stroke-width="2"/></pattern></defs>`}
-        <g>${paths}</g><g>${circles}</g></svg>`,
+        <g>${paths}</g><g>${circles}</g><g>${labels}</g></svg>`,
     };
   }
 
@@ -210,9 +248,13 @@ export async function render(root, { arg = "", query }) {
         return `<figure>${s.html}<figcaption>${esc(d.n)}</figcaption></figure>`;
       }).join("")}</div>`;
     }
-    $("#legend", root).innerHTML = legendHtml(cls);
-    if (!rows.size) $("#legend", root).innerHTML += `<p class="note warn">Aucune donnée : lancez <code>dvc repro</code> puis redéployez.</p>`;
-    if (bubbleMode && !located.length) $("#legend", root).innerHTML += `<p class="note warn">Les statistiques actuelles ne contiennent pas la position des secteurs : relancez <code>dvc repro</code> (étape <code>stats</code>) pour les afficher.</p>`;
+    $("#legend", root).innerHTML = legendHtml(cls, bubbleMode && hasPos);
+    $("#reading", root).innerHTML = readingHtml(focusD);
+    let alert = "";
+    if (!rows.size) alert = `<p class="note warn"><b>Aucune donnée.</b> Lancez <code>dvc repro</code>, puis <code>modal deploy deploy/modal_app.py</code>.</p>`;
+    else if (bubbleMode && !hasPos) alert = `<p class="note warn"><b>Les secteurs ne peuvent pas être placés sur la carte.</b> Les statistiques en ligne ne contiennent pas leur position. Les chiffres restent lisibles dans le classement. Pour afficher les cercles : lancez <code>dvc repro</code> (étape <code>stats</code>), puis <code>modal deploy deploy/modal_app.py</code>.</p>`;
+    else if (focusD && !located.some((s) => s.dept === zoom)) alert = `<p class="note">Aucun secteur de ce département n'a de position connue pour ce filtre.</p>`;
+    $("#alert", root).innerHTML = alert;
     paintInfo();
     paintRank();
     $$(".seg button", root).forEach((b) => {
@@ -259,7 +301,7 @@ export async function render(root, { arg = "", query }) {
     }
     if (hl.size) {
       const chips = [...hl].filter((cp) => secByCp.has(cp)).map((cp) => `<button type="button" class="chip" data-pick="${esc(cp)}">${esc(secByCp.get(cp).nom || cp)} ${esc(cp)}</button>`).join(" ");
-      el.innerHTML = `<h2>Secteurs de l'assistant</h2><p class="muted small" style="margin-bottom:8px">Entourés en orange sur la carte. Touchez-en un pour le détail.</p><div style="display:flex;flex-wrap:wrap;gap:6px">${chips}</div>`;
+      el.innerHTML = `<h2>Secteurs de l'assistant</h2><p class="muted small" style="margin-bottom:8px">${hasPos ? "Entourés en orange sur la carte." : "Leur position n'est pas disponible : les départements concernés sont entourés en orange."} Touchez-en un pour le détail.</p><div style="display:flex;flex-wrap:wrap;gap:6px">${chips}</div>`;
       return;
     }
     el.innerHTML = `<h2>Touchez la carte</h2><p class="muted small">Survolez ou touchez un département${st.layer === "sect" ? " ou un secteur" : ""} pour lire ses chiffres. Les zones hachurées n'ont pas assez de ventes publiées.</p>`;
