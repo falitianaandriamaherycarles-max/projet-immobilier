@@ -43,8 +43,7 @@ class FeatureEncoder:
 
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
         out = {
-            c: df[c].to_numpy(dtype="float32")
-            for c in NUMERIC_FEATURES + ["annee_mutation", "mois_mutation"]
+            c: df[c].to_numpy(dtype="float32") for c in NUMERIC_FEATURES + ["annee_mutation", "mois_mutation"]
         }
         out["type_maison"] = (df["type_local"] == "Maison").to_numpy(dtype="float32")
         level = df["code_departement"].map(self.dept_level_).fillna(self.default_level_)

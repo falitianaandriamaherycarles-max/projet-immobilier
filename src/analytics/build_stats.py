@@ -31,9 +31,7 @@ from src.data.geo import (
     normalize_departement,
 )
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 TYPES = ["Maison", "Appartement"]
@@ -89,9 +87,7 @@ def block(df: pd.DataFrame) -> dict:
 
 def hist_counts(m2: pd.Series, start: int, step: int, bins: int) -> list[int]:
     edges = start + step * np.arange(bins + 1)
-    counts, _ = np.histogram(
-        np.clip(m2.to_numpy(dtype=float), start, edges[-1] - 1e-6), bins=edges
-    )
+    counts, _ = np.histogram(np.clip(m2.to_numpy(dtype=float), start, edges[-1] - 1e-6), bins=edges)
     return [int(c) for c in counts]
 
 
@@ -119,9 +115,7 @@ def evolution(df: pd.DataFrame, end: pd.Timestamp, min_n: int) -> float | None:
     ]
     if len(recent) < min_n or len(prev) < min_n:
         return None
-    return round(
-        float(recent["prix_m2"].median() / prev["prix_m2"].median() - 1) * 100, 1
-    )
+    return round(float(recent["prix_m2"].median() / prev["prix_m2"].median() - 1) * 100, 1)
 
 
 def bucket_index(surface: pd.Series) -> np.ndarray:
@@ -144,14 +138,10 @@ def centroid(g: pd.DataFrame) -> tuple[float, float] | None:
     pts = pts[pts["latitude"].between(-30, 55) & pts["longitude"].between(-65, 60)]
     if pts.empty:
         return None
-    return round(float(pts["latitude"].median()), 3), round(
-        float(pts["longitude"].median()), 3
-    )
+    return round(float(pts["latitude"].median()), 3), round(float(pts["longitude"].median()), 3)
 
 
-def sector_entry(
-    g: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict
-) -> dict | None:
+def sector_entry(g: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> dict | None:
     nom = (
         g["nom_commune"].mode().iat[0]
         if "nom_commune" in g.columns and g["nom_commune"].notna().any()
@@ -174,20 +164,13 @@ def sector_entry(
             continue
         b = block(gt)
         if t != "all":
-            b["hist"] = hist_counts(
-                gt["prix_m2"], hist["start"], hist["step"], hist["bins"]
-            )
+            b["hist"] = hist_counts(gt["prix_m2"], hist["start"], hist["step"], hist["bins"])
             idx = bucket_index(gt["surface_reelle_bati"])
             b["buckets"] = [
                 (
                     {
                         "n": int((idx == i).sum()),
-                        "q": [
-                            _int(v)
-                            for v in np.percentile(
-                                gt.loc[idx == i, "prix_m2"], QUANTILE_LEVELS
-                            )
-                        ],
+                        "q": [_int(v) for v in np.percentile(gt.loc[idx == i, "prix_m2"], QUANTILE_LEVELS)],
                     }
                     if (idx == i).sum() >= th["min_sales_bucket"]
                     else None
@@ -205,9 +188,7 @@ def overview(df: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> dict:
     for t in ["all", *TYPES]:
         gt = subset(df, t)
         out["kpis"][t] = block(gt) if len(gt) else None
-        out["evo"][t] = (
-            evolution(gt, end, th["min_sales_evolution"]) if len(gt) else None
-        )
+        out["evo"][t] = evolution(gt, end, th["min_sales_evolution"]) if len(gt) else None
 
     # Série mensuelle par type
     months = df["date_mutation"].dt.to_period("M")
@@ -218,9 +199,7 @@ def overview(df: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> dict:
             g = df[(months == period) & (df["type_local"] == t)]
             row[t] = {
                 "n": int(len(g)),
-                "m2": _int(g["prix_m2"].median())
-                if len(g) >= th["min_sales_month"]
-                else None,
+                "m2": _int(g["prix_m2"].median()) if len(g) >= th["min_sales_month"] else None,
             }
         monthly.append(row)
     out["monthly"] = monthly
@@ -233,9 +212,7 @@ def overview(df: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> dict:
             gt = g[g["type_local"] == t]
             row[t] = block(gt) if len(gt) >= th["min_sales_sector"] else None
         row["evo"] = {
-            t: evolution(subset(g, t), end, th["min_sales_evolution"])
-            if len(subset(g, t))
-            else None
+            t: evolution(subset(g, t), end, th["min_sales_evolution"]) if len(subset(g, t)) else None
             for t in ["all", *TYPES]
         }
         row["all"] = block(g)
@@ -250,13 +227,10 @@ def overview(df: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> dict:
             t: [
                 (
                     {
-                        "n": int(
-                            ((idx == i) & (df["type_local"] == t).to_numpy()).sum()
-                        ),
+                        "n": int(((idx == i) & (df["type_local"] == t).to_numpy()).sum()),
                         "m2": _int(g["prix_m2"].median()),
                     }
-                    if len(g := df[(idx == i) & (df["type_local"] == t).to_numpy()])
-                    >= th["min_sales_sector"]
+                    if len(g := df[(idx == i) & (df["type_local"] == t).to_numpy()]) >= th["min_sales_sector"]
                     else None
                 )
                 for i in range(len(SURFACE_BUCKETS))
@@ -267,9 +241,7 @@ def overview(df: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> dict:
 
     # Effet du nombre de pièces
     rooms = (
-        df["nombre_pieces_principales"].clip(upper=5)
-        if "nombre_pieces_principales" in df.columns
-        else None
+        df["nombre_pieces_principales"].clip(upper=5) if "nombre_pieces_principales" in df.columns else None
     )
     if rooms is not None:
         out["rooms"] = {"labels": ROOM_LABELS}
@@ -291,8 +263,7 @@ def overview(df: pd.DataFrame, end: pd.Timestamp, hist: dict, th: dict) -> dict:
     # Saisonnalité : ventes par mois de l'année
     month = df["date_mutation"].dt.month
     out["season"] = {
-        t: [int(((month == m) & (df["type_local"] == t)).sum()) for m in range(1, 13)]
-        for t in TYPES
+        t: [int(((month == m) & (df["type_local"] == t)).sum()) for m in range(1, 13)] for t in TYPES
     }
 
     # Distribution des prix au m²
@@ -340,9 +311,7 @@ def build_stats(
 
     df, excluded = keep_single_property_sales(df)
     if df.empty:
-        raise RuntimeError(
-            "Aucune vente exploitable : lancez d'abord `dvc repro` (ou `make pipeline`)."
-        )
+        raise RuntimeError("Aucune vente exploitable : lancez d'abord `dvc repro` (ou `make pipeline`).")
 
     end = df["date_mutation"].max()
     low = int(pp.get("prix_m2_min", 500))
@@ -391,9 +360,7 @@ def build_stats(
     return {"meta": meta, "overview": overview(df, end, hist, th), "sectors": sectors}
 
 
-def main(
-    config_path: str = "configs/config.yaml", out_path: str = "data/stats/stats.json"
-) -> Path:
+def main(config_path: str = "configs/config.yaml", out_path: str = "data/stats/stats.json") -> Path:
     cfg = load_yaml(config_path)
     clean_path = Path(cfg["data"]["processed_dir"]) / "dvf_clean.parquet"
     # Seules les colonnes utiles sont lues : le fichier nettoyé peut contenir des millions de lignes.
@@ -403,18 +370,12 @@ def main(
     df = pd.read_parquet(clean_path, columns=[c for c in wanted if c in available])
 
     metrics_path = Path("reports/eval_metrics.json")
-    metrics = (
-        json.loads(metrics_path.read_text(encoding="utf-8"))
-        if metrics_path.exists()
-        else None
-    )
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8")) if metrics_path.exists() else None
 
     stats = build_stats(df, cfg, model_metrics=metrics)
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(
-        json.dumps(stats, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-    )
+    out.write_text(json.dumps(stats, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     logger.info(
         "Statistiques écrites : %s (%d transactions, %d secteurs, %.0f Ko)",
         out,

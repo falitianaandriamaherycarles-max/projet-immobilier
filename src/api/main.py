@@ -14,9 +14,7 @@ from src.api.model_loader import MODEL_VERSION, get_predictor
 from src.api.schemas import HealthResponse, PredictionRequest, PredictionResponse
 from src.api.stats import router as stats_router
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
@@ -25,9 +23,7 @@ app = FastAPI(
     version="1.0.0",
 )
 
-app.add_middleware(
-    GZipMiddleware, minimum_size=1000
-)  # /stats/sectors pèse plusieurs Mo sur toute la France
+app.add_middleware(GZipMiddleware, minimum_size=1000)  # /stats/sectors pèse plusieurs Mo sur toute la France
 app.include_router(stats_router)
 app.include_router(chat_router)
 
@@ -49,9 +45,7 @@ def health() -> HealthResponse:
 @app.post("/predict", response_model=PredictionResponse, tags=["prediction"])
 def predict(req: PredictionRequest) -> PredictionResponse:
     if req.type_local not in TYPES_VALIDES:
-        raise HTTPException(
-            status_code=422, detail=f"type_local doit être parmi {TYPES_VALIDES}"
-        )
+        raise HTTPException(status_code=422, detail=f"type_local doit être parmi {TYPES_VALIDES}")
 
     try:
         predictor = get_predictor()
@@ -75,9 +69,7 @@ def predict(req: PredictionRequest) -> PredictionResponse:
 def root():
     if FRONTEND_DIR.is_dir():
         return RedirectResponse(url="/app/")
-    return {
-        "message": "API Prédiction Prix Immobilier — voir /docs pour la documentation interactive"
-    }
+    return {"message": "API Prédiction Prix Immobilier — voir /docs pour la documentation interactive"}
 
 
 # Interface web (fichiers statiques). Montée en dernier : les routes de l'API ont la priorité.

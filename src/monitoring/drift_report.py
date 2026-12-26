@@ -16,9 +16,7 @@ try:
 except ImportError:
     DataSummaryPreset = None
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 
@@ -34,9 +32,7 @@ def load_or_empty(path: Path) -> pd.DataFrame:
     return pd.DataFrame()
 
 
-def build_report(
-    reference: pd.DataFrame, current: pd.DataFrame, drift_share: float = 0.5
-) -> Any:
+def build_report(reference: pd.DataFrame, current: pd.DataFrame, drift_share: float = 0.5) -> Any:
     presets = [DataDriftPreset(drift_share=drift_share)]
     if DataSummaryPreset is not None:
         presets.append(DataSummaryPreset())
@@ -83,9 +79,7 @@ def main(config_path: str = "configs/config.yaml"):
 
     drift_share = extract_drift_share(snapshot.dict())
     if drift_share is None:
-        logger.warning(
-            "Part de colonnes en derive introuvable dans le resultat d'Evidently."
-        )
+        logger.warning("Part de colonnes en derive introuvable dans le resultat d'Evidently.")
     drift_summary = {
         "dataset_drift": None if drift_share is None else drift_share >= threshold,
         "drift_share": drift_share,

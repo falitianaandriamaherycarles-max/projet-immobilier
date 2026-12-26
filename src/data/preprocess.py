@@ -9,9 +9,7 @@ import yaml
 
 from src.data.geo import normalize_code_postal, normalize_departement
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 CHUNK_ROWS = 500_000
@@ -52,9 +50,7 @@ def clean_dvf(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     if "code_departement" in df.columns:
         df["code_departement"] = normalize_departement(df["code_departement"])
     if "nombre_pieces_principales" in df.columns:
-        df["nombre_pieces_principales"] = (
-            df["nombre_pieces_principales"].fillna(0).astype(int)
-        )
+        df["nombre_pieces_principales"] = df["nombre_pieces_principales"].fillna(0).astype(int)
     if "surface_terrain" in df.columns:
         df["surface_terrain"] = df["surface_terrain"].fillna(0)
 

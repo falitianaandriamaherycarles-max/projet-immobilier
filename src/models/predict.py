@@ -67,9 +67,7 @@ class PricePredictor:
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(
-        description="Prédiction unitaire en ligne de commande"
-    )
+    parser = argparse.ArgumentParser(description="Prédiction unitaire en ligne de commande")
     parser.add_argument("--model", default="models/model.pkl")
     parser.add_argument("--preprocessor", default="models/preprocessor.pkl")
     parser.add_argument("--surface", type=float, required=True)

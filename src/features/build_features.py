@@ -18,9 +18,7 @@ from src.features.encoder import (
     FeatureEncoder,
 )
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 
@@ -41,11 +39,7 @@ def build_feature_frame(df: pd.DataFrame) -> pd.DataFrame:
     if "code_departement" not in df.columns and "code_postal" in df.columns:
         df["code_departement"] = df["code_postal"].map(departement_from_code_postal)
 
-    cols = (
-        NUMERIC_FEATURES
-        + CATEGORICAL_FEATURES
-        + ["annee_mutation", "mois_mutation", TARGET]
-    )
+    cols = NUMERIC_FEATURES + CATEGORICAL_FEATURES + ["annee_mutation", "mois_mutation", TARGET]
     cols = [c for c in cols if c in df.columns]
     return df[cols].dropna()
 
@@ -79,9 +73,7 @@ def main(config_path: str = "configs/config.yaml"):
     feat_df = build_feature_frame(df)
     del df
 
-    train_df, test_df = train_test_split(
-        feat_df, test_size=pp["test_size"], random_state=pp["random_state"]
-    )
+    train_df, test_df = train_test_split(feat_df, test_size=pp["test_size"], random_state=pp["random_state"])
 
     encoder, feature_names = fit_preprocessor(train_df)
 
