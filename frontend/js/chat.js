@@ -41,14 +41,76 @@ document.body.append(root);
 const panel = $("#chat", root), logEl = $("#chat-log", root), input = $("#chat-input", root), fab = $("#chat-open", root);
 const persist = () => store("chat", { history: history.slice(-6), slots, log: log.slice(-30) });
 
-function itemRow(it) {
-  const bits = [];
-  if (it.n != null) bits.push(`${int(it.n)} ventes`);
-  if (it.m2 != null) bits.push(`${int(it.m2)} €/m²`);
-  if (it.price != null) bits.push(`≈ ${eurFmt(it.price)}`);
-  if (it.gap != null) bits.push(`${pct(it.gap)} vs estimation${it.estimate ? ` (${eurFmt(it.estimate)})` : ""}`);
-  else if (it.evo != null) bits.push(`${pct(it.evo)} sur 12 mois`);
-  return `<li><a href="#/secteurs/${esc(it.cp)}"><span><b>${esc(it.nom)}</b> <span class="muted">${esc(it.cp)} · ${esc(it.dept_nom || it.dept)}</span></span><span class="sub">${esc(bits.join(" · "))}</span></a></li>`;
+const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+
+// Petit rendu Markdown : paragraphes, listes à puces ou numérotées, tableaux, gras. Tout est échappé d'abord.
+function md(text) {
+  const lines = String(text).replace(/\r/g, "").split("\n");
+  const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+  const isSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  const isUl = (l) => /^\s*[-*•]\s+/.test(l);
+  const isOl = (l) => /^\s*\d+[.)]\s+/.test(l);
+  const isH = (l) => /^#{1,4}\s+/.test(l);
+  const cells = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  let out = "", i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    if (isRow(l) && i + 1 < lines.length && isSep(lines[i + 1])) {
+      const head = cells(l);
+      i += 2;
+      const body = [];
+      while (i < lines.length && isRow(lines[i])) body.push(cells(lines[i++]));
+      out += `<div class="md-table"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    } else if (isUl(l) || isOl(l)) {
+      const ordered = isOl(l), test = ordered ? isOl : isUl, strip = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*•]\s+/;
+      const li = [];
+      while (i < lines.length && test(lines[i])) li.push(`<li>${inline(lines[i++].replace(strip, ""))}</li>`);
+      out += `<${ordered ? "ol" : "ul"} class="md-list">${li.join("")}</${ordered ? "ol" : "ul"}>`;
+    } else if (isH(l)) {
+      out += `<p class="md-h">${inline(l.replace(/^#{1,4}\s+/, ""))}</p>`;
+      i++;
+    } else {
+      const para = [];
+      while (i < lines.length && lines[i].trim() && !isUl(lines[i]) && !isOl(lines[i]) && !isH(lines[i]) && !(isRow(lines[i]) && i + 1 < lines.length && isSep(lines[i + 1]))) para.push(inline(lines[i++]));
+      out += `<p>${para.join("<br>")}</p>`;
+    }
+  }
+  return out;
+}
+
+const plain = (v) => pct(Math.abs(v)).replace("+", "").replace("−", "").replace("-", "");
+function gapBadge(g) {
+  if (Math.abs(g) < 0.05) return `<span class="bd flat">≈ à l'estimation</span>`;
+  return g < 0 ? `<span class="bd good">▼ ${plain(g)} sous l'estimation</span>` : `<span class="bd bad">▲ ${plain(g)} au-dessus</span>`;
+}
+function evoBadge(e) {
+  if (Math.abs(e) < 0.05) return `<span class="bd flat">stable</span>`;
+  return e > 0 ? `<span class="bd up">▲ ${plain(e)} en 12 mois</span>` : `<span class="bd down">▼ ${plain(e)} en 12 mois</span>`;
+}
+
+function itemCard(it, i, maxN) {
+  const tile = (k, v) => `<div class="mt"><span>${k}</span><b>${v}</b></div>`;
+  const tiles = [];
+  if (it.n != null) tiles.push(`<div class="mt"><span>Ventes</span><b>${int(it.n)}</b><i style="width:${Math.max(4, (it.n / maxN) * 100)}%"></i></div>`);
+  if (it.m2 != null) tiles.push(tile("Prix au m²", `${int(it.m2)} €`));
+  if (it.price != null) tiles.push(tile("Prix estimé", eurFmt(it.price)));
+  if (it.estimate != null) tiles.push(tile("Estimation modèle", eurFmt(it.estimate)));
+  const badges = [it.gap != null ? gapBadge(it.gap) : "", it.evo != null ? evoBadge(it.evo) : ""].join("");
+  return `<li><a href="#/secteurs/${esc(it.cp)}"><div class="ic-head"><span class="rk">${i + 1}</span><span class="nm"><b>${esc(it.nom)}</b><small>${esc(it.cp)} · ${esc(it.dept_nom || it.dept)}</small></span></div><div class="ic-tiles">${tiles.join("")}</div>${badges ? `<div class="ic-badges">${badges}</div>` : ""}</a></li>`;
+}
+
+function itemTable(items) {
+  const hasPrice = items.some((i) => i.price != null), hasGap = items.some((i) => i.gap != null), hasEvo = items.some((i) => i.evo != null);
+  const head = ["Secteur", "Ventes", "€/m²", hasPrice ? "Prix" : "", hasGap ? "Écart" : "", hasEvo ? "12 mois" : ""].filter(Boolean);
+  const rows = items.map((it) => `<tr><td><a href="#/secteurs/${esc(it.cp)}"><b>${esc(it.nom)}</b></a><small>${esc(it.cp)}</small></td><td>${it.n != null ? int(it.n) : "—"}</td><td>${it.m2 != null ? int(it.m2) : "—"}</td>${hasPrice ? `<td>${it.price != null ? eurFmt(it.price) : "—"}</td>` : ""}${hasGap ? `<td class="${it.gap == null ? "" : it.gap <= 0 ? "good" : "bad"}">${it.gap != null ? pct(it.gap) : "—"}</td>` : ""}${hasEvo ? `<td class="${it.evo == null ? "" : it.evo >= 0 ? "up" : "down"}">${it.evo != null ? pct(it.evo) : "—"}</td>` : ""}</tr>`).join("");
+  return `<div class="md-table"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function results(m, idx) {
+  const maxN = Math.max(1, ...m.items.map((i) => i.n || 0));
+  const table = m.view === "table";
+  return `<div class="results"><div class="res-bar"><b>${m.items.length} secteur${m.items.length > 1 ? "s" : ""}</b><div class="seg mini" role="group" aria-label="Affichage"><button type="button" data-view="cards" data-i="${idx}" aria-pressed="${!table}">Fiches</button><button type="button" data-view="table" data-i="${idx}" aria-pressed="${table}">Tableau</button></div></div>${table ? itemTable(m.items) : `<ol class="chat-items">${m.items.map((it, i) => itemCard(it, i, maxN)).join("")}</ol>`}<p class="res-foot"><a class="btn" href="${mapLink(m.items, m.type)}">Voir ces secteurs sur la carte</a></p></div>`;
 }
 
 function mapLink(items, type) {
@@ -62,10 +124,10 @@ function paint() {
   if (!log.length) {
     logEl.innerHTML = `<div class="msg bot"><p>Bonjour ! Je réponds à partir des ventes réelles : budget, secteurs les plus vendus, estimation du modèle. Par exemple :</p></div>`;
   } else {
-    logEl.innerHTML = log.map((m) => {
+    logEl.innerHTML = log.map((m, idx) => {
       if (m.role === "user") return `<div class="msg me"><p>${esc(m.content)}</p></div>`;
-      const items = m.items?.length ? `<ol class="chat-items">${m.items.map(itemRow).join("")}</ol><p class="small"><a href="${mapLink(m.items, m.type)}">Voir ces secteurs sur la carte</a></p>` : "";
-      return `<div class="msg bot ${m.error ? "err" : ""}"><p>${esc(m.content)}</p>${items}</div>`;
+      const rich = m.items?.length;
+      return `<div class="msg bot ${m.error ? "err" : ""}${rich ? " rich" : ""}"><div class="md">${md(m.content)}</div>${rich ? results(m, idx) : ""}</div>`;
     }).join("");
   }
   if (busy) logEl.innerHTML += `<div class="msg bot"><p class="muted">Je calcule…</p></div>`;
@@ -132,7 +194,11 @@ panel.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 $("#chat-form", root).addEventListener("submit", (e) => { e.preventDefault(); const v = input.value; input.value = ""; ask(v); });
 $("#chat-sugg", root).addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) ask(b.dataset.q); });
 // Un clic sur un lien de résultat referme le panneau sur mobile pour laisser voir la page.
-logEl.addEventListener("click", (e) => { if (e.target.closest("a") && innerWidth < 820) close(); });
+logEl.addEventListener("click", (e) => {
+  const v = e.target.closest("[data-view]");
+  if (v) { log[Number(v.dataset.i)].view = v.dataset.view; persist(); const keep = logEl.scrollTop; paint(); logEl.scrollTop = keep; return; }
+  if (e.target.closest("a") && innerWidth < 820) close();
+});
 
 fetch(BASE + "/chat/status").then((r) => r.json()).then((s) => {
   $("#chat-mode", root).textContent = s.mode === "llm" ? " · assistant IA" : " · assistant à règles";

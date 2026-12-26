@@ -22,7 +22,9 @@ import yaml
 
 from src.data.geo import DEPARTEMENTS_DVF
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 CHUNK_ROWS = 200_000
@@ -54,11 +56,15 @@ def resolve_departements(value) -> list[str]:
     out = []
     for d in value:
         d = str(d).strip().upper()
-        out.append(d.zfill(2) if d.isdigit() and len(d) < 3 else d)  # YAML lit 01 comme 1
+        out.append(
+            d.zfill(2) if d.isdigit() and len(d) < 3 else d
+        )  # YAML lit 01 comme 1
     return out
 
 
-def download_file(url: str, dest: Path, timeout: int = 60, retries: int = 3) -> Path | None:
+def download_file(
+    url: str, dest: Path, timeout: int = 60, retries: int = 3
+) -> Path | None:
     """Télécharge un fichier. Renvoie None si le serveur répond 404 (fichier inexistant)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     for attempt in range(1, retries + 1):
@@ -75,7 +81,9 @@ def download_file(url: str, dest: Path, timeout: int = 60, retries: int = 3) -> 
         except requests.RequestException as exc:
             if attempt == retries:
                 raise
-            logger.warning("Échec (%s), nouvel essai %d/%d : %s", exc, attempt + 1, retries, url)
+            logger.warning(
+                "Échec (%s), nouvel essai %d/%d : %s", exc, attempt + 1, retries, url
+            )
             time.sleep(2 * attempt)
     return None
 
@@ -87,7 +95,9 @@ def gunzip(src: Path, dest: Path) -> Path:
     return dest
 
 
-def fetch_departement_year(base_url: str, year: int, dept: str, raw_dir: Path) -> Path | None:
+def fetch_departement_year(
+    base_url: str, year: int, dept: str, raw_dir: Path
+) -> Path | None:
     """Télécharge et décompresse le fichier d'un département pour une année. None si inexistant."""
     gz_url = f"{base_url}/{year}/departements/{dept}.csv.gz"
     gz_path = raw_dir / f"{year}_{dept}.csv.gz"
@@ -118,15 +128,25 @@ def keep_relevant(chunk: pd.DataFrame, pp: dict | None) -> pd.DataFrame:
 
 
 def append_file(
-    csv_path: Path, columns: list[str], pp: dict | None, out_path: Path, write_header: bool
+    csv_path: Path,
+    columns: list[str],
+    pp: dict | None,
+    out_path: Path,
+    write_header: bool,
 ) -> int:
     """Ajoute un fichier DVF au fichier consolidé, par morceaux. Renvoie le nombre de lignes écrites."""
     written = 0
-    for chunk in pd.read_csv(csv_path, sep=",", low_memory=False, chunksize=CHUNK_ROWS, dtype=TEXT_COLUMNS):
-        chunk = keep_relevant(chunk.reindex(columns=columns), pp)  # mêmes colonnes dans tous les fichiers
+    for chunk in pd.read_csv(
+        csv_path, sep=",", low_memory=False, chunksize=CHUNK_ROWS, dtype=TEXT_COLUMNS
+    ):
+        chunk = keep_relevant(
+            chunk.reindex(columns=columns), pp
+        )  # mêmes colonnes dans tous les fichiers
         if chunk.empty:
             continue
-        chunk.to_csv(out_path, mode="a", header=write_header and written == 0, index=False)
+        chunk.to_csv(
+            out_path, mode="a", header=write_header and written == 0, index=False
+        )
         written += len(chunk)
     return written
 
@@ -142,7 +162,9 @@ def main(config_path: str = "configs/config.yaml") -> Path:
     columns = dcfg.get("columns_keep") or None
     pp = cfg.get("preprocess")
     delete_downloads = bool(dcfg.get("delete_downloads", False))
-    logger.info("Ingestion : %d année(s) x %d département(s)", len(years), len(departements))
+    logger.info(
+        "Ingestion : %d année(s) x %d département(s)", len(years), len(departements)
+    )
 
     out_path = raw_dir / "dvf_raw.csv"
     tmp_path = raw_dir / "dvf_raw.csv.tmp"
@@ -178,7 +200,8 @@ def main(config_path: str = "configs/config.yaml") -> Path:
         )
     if errors:
         logger.warning(
-            "%d fichier(s) en échec réseau : relancez la commande pour les reprendre.", len(errors)
+            "%d fichier(s) en échec réseau : relancez la commande pour les reprendre.",
+            len(errors),
         )
 
     total = sum(rows_by_year.values())

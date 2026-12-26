@@ -283,3 +283,9 @@ def test_llm_daily_cap(monkeypatch):
 
 def test_fmt_eur():
     assert fmt_eur(250000) == "250\u00a0000\u00a0€"
+
+
+def test_suggested_question_avantageux_triggers_estimate(stats_file, monkeypatch):
+    monkeypatch.setattr(chat, "_model_estimate", lambda *a, **k: None)
+    out = chat.respond_rules("Où mon appartement de 60 m² est le plus avantageux ?", {})
+    assert out["items"] and out["items"][0]["gap"] is not None

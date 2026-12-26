@@ -7,7 +7,11 @@ import pandas as pd
 
 from src.data.geo import departement_from_code_postal
 
-NUMERIC_FEATURES = ["surface_reelle_bati", "nombre_pieces_principales", "surface_terrain"]
+NUMERIC_FEATURES = [
+    "surface_reelle_bati",
+    "nombre_pieces_principales",
+    "surface_terrain",
+]
 CATEGORICAL_FEATURES = ["type_local", "code_departement"]
 
 
@@ -63,7 +67,9 @@ class PricePredictor:
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Prédiction unitaire en ligne de commande")
+    parser = argparse.ArgumentParser(
+        description="Prédiction unitaire en ligne de commande"
+    )
     parser.add_argument("--model", default="models/model.pkl")
     parser.add_argument("--preprocessor", default="models/preprocessor.pkl")
     parser.add_argument("--surface", type=float, required=True)

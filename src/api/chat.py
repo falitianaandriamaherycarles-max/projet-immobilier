@@ -37,6 +37,8 @@ router = APIRouter(prefix="/chat", tags=["assistant"])
 
 TYPES = {"Appartement", "Maison"}
 NBSP = "\u00a0"
+NOTE_PRIX = "\n\n- Prix médians constatés, hors frais de notaire."
+NOTE_PRIX_ITEM = "\n- Prix médians constatés, hors frais de notaire."
 MAX_ITEMS = 5
 RATE_PER_MIN = int(os.getenv("CHAT_RATE_PER_MIN", "20"))
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
@@ -84,7 +86,18 @@ def _dept_index() -> list[tuple[str, str]]:
 
 
 # Noms de départements qui sont aussi des mots courants : exigent « dans le », « en », « du », etc. devant.
-AMBIGUOUS = {"cher", "lot", "ain", "nord", "manche", "orne", "var", "eure", "oise", "marne"}
+AMBIGUOUS = {
+    "cher",
+    "lot",
+    "ain",
+    "nord",
+    "manche",
+    "orne",
+    "var",
+    "eure",
+    "oise",
+    "marne",
+}
 
 
 def find_dept(text: str) -> str | None:
@@ -206,7 +219,13 @@ def affordable_sectors(
         rows = [r for r in rows if r[0]["evo"].get(type if type in TYPES else "all") is not None]
     rows.sort(key=keys.get(sort_by, keys["ventes"]))
     items = [item_from(s, type, price=round(p)) for s, _, p in rows[:limit]]
-    return {"count": len(rows), "surface": surface, "budget": budget, "sort_by": sort_by, "items": items}
+    return {
+        "count": len(rows),
+        "surface": surface,
+        "budget": budget,
+        "sort_by": sort_by,
+        "items": items,
+    }
 
 
 @lru_cache(maxsize=2048)
@@ -306,7 +325,10 @@ def parse_numbers(text: str) -> dict:
     if pieces:
         out["pieces"] = int(pieces.group(1))
     grouped = r"\d{1,3}(?:[ .]\d{3})+"
-    for m in re.finditer(rf"({grouped}|\d+(?:[.,]\d+)?)\s*(k|m|millions?|mille|euros?|eur|€)?(?![\w²])", t):
+    for m in re.finditer(
+        rf"({grouped}|\d+(?:[.,]\d+)?)\s*(k|m|millions?|mille|euros?|eur|€)?(?![\w²])",
+        t,
+    ):
         after = t[m.end() : m.end() + 6]
         if re.match(r"\s*(m2|pieces?|p\b|ans|%|km|eme|e\b)", after) and not m.group(2):
             continue
@@ -337,7 +359,10 @@ def detect_intent(t: str, has_budget: bool) -> str:
         return "help"
     if re.search(r"rendement|rentab|loyer|investi|locatif", t):
         return "yield"
-    if re.search(r"estim|calcul|modele|\bia\b|predi|favorable|bonne affaire|sous.?evalu|sous.?cote", t):
+    if re.search(
+        r"estim|calcul|modele|\bia\b|predi|favorable|avantag|bonne affaire|sous.?evalu|sous.?cote",
+        t,
+    ):
         return "estimate"
     if re.search(r"evolu|hausse|progress|valoris|augment|monte\b|dynamique des prix", t):
         return "evolution"
@@ -388,7 +413,10 @@ def respond_rules(message: str, slots_in: dict) -> dict:
                 new["dept"] = ix.sectors[cps[0]]["dept"]
                 break
     slots.update(new)
-    if re.search(r"tous les departements|toute la france|partout|sans filtre|nouvelle recherche", t):
+    if re.search(
+        r"tous les departements|toute la france|partout|sans filtre|nouvelle recherche",
+        t,
+    ):
         slots.pop("dept", None)
     sort = "prix" if re.search(r"pas cher|moins cher|bon marche|abordable|economique|plus bas", t) else None
     intent = detect_intent(t, "budget" in new)
@@ -399,7 +427,12 @@ def respond_rules(message: str, slots_in: dict) -> dict:
     if intent not in ("greet", "help", "unknown"):
         slots["last"] = intent
     stype = slots.get("type", "all")
-    reply: dict[str, Any] = {"items": [], "slots": slots, "mode": "rules", "suggestions": SUGGESTIONS}
+    reply: dict[str, Any] = {
+        "items": [],
+        "slots": slots,
+        "mode": "rules",
+        "suggestions": SUGGESTIONS,
+    }
 
     if intent == "greet":
         reply["answer"] = (
@@ -417,7 +450,11 @@ def respond_rules(message: str, slots_in: dict) -> dict:
     if intent == "yield":
         slots["sort"] = "evolution"
         res = affordable_sectors(
-            slots.get("budget", 10**9), slots.get("surface"), stype, slots.get("dept"), "evolution"
+            slots.get("budget", 10**9),
+            slots.get("surface"),
+            stype,
+            slots.get("dept"),
+            "evolution",
         )
         reply["items"] = res["items"]
         reply["answer"] = (
@@ -430,7 +467,8 @@ def respond_rules(message: str, slots_in: dict) -> dict:
         res = most_sold_sectors(stype, slots.get("dept"))
         reply["items"] = res["items"]
         reply["answer"] = (
-            f"Voici les secteurs avec le plus de ventes enregistrées pour {_what(slots)}{_place(slots)}."
+            f"Voici les secteurs avec **le plus de ventes enregistrées** pour **{_what(slots)}**{_place(slots)}."
+            f"{NOTE_PRIX}"
             if res["items"]
             else "Je n'ai pas assez de ventes pour ce filtre."
         )
@@ -439,7 +477,11 @@ def respond_rules(message: str, slots_in: dict) -> dict:
         if stype == "all":
             stype = slots["type"] = "Appartement"
         res = favorable_by_estimate(
-            stype, slots.get("surface"), slots.get("pieces", 0), slots.get("budget"), slots.get("dept")
+            stype,
+            slots.get("surface"),
+            slots.get("pieces", 0),
+            slots.get("budget"),
+            slots.get("dept"),
         )
         reply["items"] = res["items"]
         assumed = "" if slots.get("surface") else f" (surface supposée : {round(res['surface'])}{NBSP}m²)"
@@ -450,8 +492,10 @@ def respond_rules(message: str, slots_in: dict) -> dict:
             return reply
         how = "l'estimation du modèle" if res["model_used"] else "le prix médian du département"
         reply["answer"] = (
-            f"Pour {_what(slots)}{assumed}{_place(slots)}, voici les secteurs dont le prix du marché est le plus "
-            f"sous {how}. Le modèle ne regarde que le département : c'est un repère, pas une garantie."
+            f"Pour **{_what(slots)}**{assumed}{_place(slots)}, voici les secteurs dont le prix du marché est le plus "
+            f"sous {how}.\n\n- Un écart négatif signifie un prix du marché **inférieur** à l'estimation.\n"
+            "- Le modèle ne regarde que le département : c'est un repère, pas une garantie."
+            f"{NOTE_PRIX_ITEM}"
         )
         return reply
 
@@ -462,7 +506,8 @@ def respond_rules(message: str, slots_in: dict) -> dict:
         rows.sort(key=lambda i: -i["evo"])
         reply["items"] = rows[:MAX_ITEMS]
         reply["answer"] = (
-            f"Voici les secteurs où le prix au m² a le plus progressé sur 12 mois{_place(slots)}."
+            f"Voici les secteurs où **le prix au m² a le plus progressé sur 12 mois**{_place(slots)}."
+            f"{NOTE_PRIX}"
         )
         return reply
     if "budget" not in slots:
@@ -479,8 +524,9 @@ def respond_rules(message: str, slots_in: dict) -> dict:
     }
     if res["items"]:
         reply["answer"] = (
-            f"Avec {fmt_eur(slots['budget'])} pour {_what(slots)}{assumed}{_place(slots)}, "
-            f"{res['count']} secteurs sont dans votre budget. Les mieux classés {order[sort_by]} :"
+            f"Avec **{fmt_eur(slots['budget'])}** pour **{_what(slots)}**{assumed}{_place(slots)}, "
+            f"**{res['count']} secteurs** sont dans votre budget. Les mieux classés {order[sort_by]} :"
+            f"{NOTE_PRIX}"
         )
     else:
         reply["answer"] = (
@@ -500,7 +546,10 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "type": {"type": "string", "enum": ["all", "Appartement", "Maison"]},
-                "dept": {"type": "string", "description": "Code département, ex. 75, 2A, 971"},
+                "dept": {
+                    "type": "string",
+                    "description": "Code département, ex. 75, 2A, 971",
+                },
                 "limit": {"type": "integer"},
             },
         },
@@ -537,7 +586,11 @@ TOOLS = [
     {
         "name": "explain_sector",
         "description": "Détail d'un secteur à partir de son code postal.",
-        "input_schema": {"type": "object", "properties": {"cp": {"type": "string"}}, "required": ["cp"]},
+        "input_schema": {
+            "type": "object",
+            "properties": {"cp": {"type": "string"}},
+            "required": ["cp"],
+        },
     },
 ]
 TOOL_FUNCS = {
@@ -548,7 +601,12 @@ TOOL_FUNCS = {
 }
 SYSTEM = (
     "Tu es l'assistant d'une application d'aide à l'achat immobilier qui s'appuie sur les ventes réelles "
-    "françaises (DVF). Réponds en français, en quelques phrases, sans mise en forme lourde. "
+    "françaises (DVF). Réponds en français, de façon claire et professionnelle. Mise en forme autorisée : "
+    "**gras** pour les chiffres clés, courtes listes à puces (« - ») pour les points à retenir, et un tableau "
+    "Markdown seulement pour comparer plusieurs secteurs ou départements sur plusieurs critères. "
+    "Les secteurs trouvés par les outils sont déjà affichés sous ta réponse sous forme de fiches : ne recopie pas "
+    "toute la liste, résume en une phrase, explique ce qu'il faut en retenir et donne la limite utile. "
+    "Reste bref : pas de titre, pas plus de 120 mots. "
     "N'invente aucun chiffre : utilise uniquement les résultats des outils. Si un outil ne renvoie rien, dis-le. "
     "Précise les limites quand c'est utile : prix hors frais de notaire, pas de loyers dans DVF (donc pas de "
     "rendement fiable), l'estimation du modèle ne tient compte que du département. "
@@ -601,19 +659,32 @@ def _llm_anthropic(message: str, history: list[Turn], transport: httpx.BaseTrans
     msgs: list[dict] = [{"role": h.role, "content": h.content} for h in history[-6:]]
     msgs.append({"role": "user", "content": message})
     items: list[dict] = []
-    headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    headers = {
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+    }
     with httpx.Client(timeout=30, transport=transport) as client:
         for _ in range(5):
             r = client.post(
                 ANTHROPIC_URL,
                 headers=headers,
-                json={"model": model, "max_tokens": 600, "system": SYSTEM, "tools": TOOLS, "messages": msgs},
+                json={
+                    "model": model,
+                    "max_tokens": 600,
+                    "system": SYSTEM,
+                    "tools": TOOLS,
+                    "messages": msgs,
+                },
             )
             r.raise_for_status()
             data = r.json()
             blocks = data.get("content", [])
             if data.get("stop_reason") != "tool_use":
-                return _final("".join(b.get("text", "") for b in blocks if b.get("type") == "text"), items)
+                return _final(
+                    "".join(b.get("text", "") for b in blocks if b.get("type") == "text"),
+                    items,
+                )
             msgs.append({"role": "assistant", "content": blocks})
             results = []
             for b in blocks:
@@ -622,7 +693,13 @@ def _llm_anthropic(message: str, history: list[Turn], transport: httpx.BaseTrans
                 out = _run_tool(b["name"], dict(b.get("input") or {}))
                 if out.get("items"):
                     items = out["items"]
-                results.append({"type": "tool_result", "tool_use_id": b["id"], "content": _tool_content(out)})
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": b["id"],
+                        "content": _tool_content(out),
+                    }
+                )
             msgs.append({"role": "user", "content": results})
     raise RuntimeError("trop d'appels d'outils")
 
@@ -630,7 +707,11 @@ def _llm_anthropic(message: str, history: list[Turn], transport: httpx.BaseTrans
 OPENAI_TOOLS = [
     {
         "type": "function",
-        "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]},
+        "function": {
+            "name": t["name"],
+            "description": t["description"],
+            "parameters": t["input_schema"],
+        },
     }
     for t in TOOLS
 ]
@@ -640,7 +721,10 @@ def _llm_openai(message: str, history: list[Turn], transport: httpx.BaseTranspor
     """Boucle d'outils sur une API « chat completions » compatible OpenAI (offres gratuites comprises)."""
     base = os.getenv("CHAT_API_URL", DEFAULT_OPENAI_URL).rstrip("/")
     model = os.getenv("CHAT_MODEL", DEFAULT_OPENAI_MODEL)
-    headers = {"Authorization": f"Bearer {os.environ['CHAT_API_KEY']}", "content-type": "application/json"}
+    headers = {
+        "Authorization": f"Bearer {os.environ['CHAT_API_KEY']}",
+        "content-type": "application/json",
+    }
     msgs: list[dict] = [{"role": "system", "content": SYSTEM}]
     msgs += [{"role": h.role, "content": h.content} for h in history[-6:]]
     msgs.append({"role": "user", "content": message})
@@ -650,14 +734,25 @@ def _llm_openai(message: str, history: list[Turn], transport: httpx.BaseTranspor
             r = client.post(
                 f"{base}/chat/completions",
                 headers=headers,
-                json={"model": model, "max_tokens": 700, "tools": OPENAI_TOOLS, "messages": msgs},
+                json={
+                    "model": model,
+                    "max_tokens": 700,
+                    "tools": OPENAI_TOOLS,
+                    "messages": msgs,
+                },
             )
             r.raise_for_status()
             msg = r.json()["choices"][0]["message"]
             calls = msg.get("tool_calls") or []
             if not calls:
                 return _final(msg.get("content") or "", items)
-            msgs.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
+            msgs.append(
+                {
+                    "role": "assistant",
+                    "content": msg.get("content") or "",
+                    "tool_calls": calls,
+                }
+            )
             for c in calls:
                 raw = c["function"].get("arguments") or "{}"
                 try:
@@ -667,7 +762,13 @@ def _llm_openai(message: str, history: list[Turn], transport: httpx.BaseTranspor
                 out = _run_tool(c["function"]["name"], dict(args))
                 if out.get("items"):
                     items = out["items"]
-                msgs.append({"role": "tool", "tool_call_id": c["id"], "content": _tool_content(out)})
+                msgs.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": c["id"],
+                        "content": _tool_content(out),
+                    }
+                )
     raise RuntimeError("trop d'appels d'outils")
 
 
@@ -722,7 +823,10 @@ def status() -> dict:
 @router.post("", summary="Poser une question à l'assistant")
 def chat(req: ChatRequest, request: Request):
     if rate_limited(client_ip(request)):
-        return JSONResponse(status_code=429, content={"detail": "Trop de messages : patientez une minute."})
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Trop de messages : patientez une minute."},
+        )
     get_index()  # lève 503 si les statistiques manquent
     if llm_provider() and llm_budget_left():
         try:

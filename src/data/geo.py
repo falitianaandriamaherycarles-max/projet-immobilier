@@ -131,10 +131,20 @@ def departement_from_code_postal(code_postal: str | int) -> str:
 
 def normalize_departement(series: pd.Series) -> pd.Series:
     """Code département en texte sur 2 caractères (1 -> '01', 75.0 -> '75', '2a' -> '2A', '971' inchangé)."""
-    out = series.astype("string").str.strip().str.replace(r"\.0$", "", regex=True).str.upper().str.zfill(2)
-    return out.astype(object)  # valeurs manquantes conservées (pd.NA), jamais transformées en texte « NAN »
+    out = (
+        series.astype("string")
+        .str.strip()
+        .str.replace(r"\.0$", "", regex=True)
+        .str.upper()
+        .str.zfill(2)
+    )
+    return out.astype(
+        object
+    )  # valeurs manquantes conservées (pd.NA), jamais transformées en texte « NAN »
 
 
 def normalize_code_postal(series: pd.Series) -> pd.Series:
     """Code postal en texte sur 5 chiffres (7501 -> '07501', 75015.0 -> '75015')."""
-    return series.astype(str).str.strip().str.replace(r"\.0$", "", regex=True).str.zfill(5)
+    return (
+        series.astype(str).str.strip().str.replace(r"\.0$", "", regex=True).str.zfill(5)
+    )

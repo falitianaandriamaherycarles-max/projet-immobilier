@@ -18,7 +18,9 @@ from src.features.encoder import (
     FeatureEncoder,
 )
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 
@@ -39,7 +41,11 @@ def build_feature_frame(df: pd.DataFrame) -> pd.DataFrame:
     if "code_departement" not in df.columns and "code_postal" in df.columns:
         df["code_departement"] = df["code_postal"].map(departement_from_code_postal)
 
-    cols = NUMERIC_FEATURES + CATEGORICAL_FEATURES + ["annee_mutation", "mois_mutation", TARGET]
+    cols = (
+        NUMERIC_FEATURES
+        + CATEGORICAL_FEATURES
+        + ["annee_mutation", "mois_mutation", TARGET]
+    )
     cols = [c for c in cols if c in df.columns]
     return df[cols].dropna()
 
@@ -60,14 +66,22 @@ def main(config_path: str = "configs/config.yaml"):
 
     clean_path = Path(dcfg["processed_dir"]) / "dvf_clean.parquet"
     # Seules les colonnes utiles sont lues : le fichier nettoyé peut contenir des millions de lignes.
-    wanted = ["date_mutation", "code_postal", TARGET, *NUMERIC_FEATURES, *CATEGORICAL_FEATURES]
+    wanted = [
+        "date_mutation",
+        "code_postal",
+        TARGET,
+        *NUMERIC_FEATURES,
+        *CATEGORICAL_FEATURES,
+    ]
     available = set(pq.read_schema(clean_path).names)
     df = pd.read_parquet(clean_path, columns=[c for c in wanted if c in available])
 
     feat_df = build_feature_frame(df)
     del df
 
-    train_df, test_df = train_test_split(feat_df, test_size=pp["test_size"], random_state=pp["random_state"])
+    train_df, test_df = train_test_split(
+        feat_df, test_size=pp["test_size"], random_state=pp["random_state"]
+    )
 
     encoder, feature_names = fit_preprocessor(train_df)
 
@@ -88,9 +102,17 @@ def main(config_path: str = "configs/config.yaml"):
 
     models_dir = Path(cfg["train"]["model_dir"])
     models_dir.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"encoder": encoder, "feature_names": feature_names}, cfg["train"]["preprocessor_path"])
+    joblib.dump(
+        {"encoder": encoder, "feature_names": feature_names},
+        cfg["train"]["preprocessor_path"],
+    )
 
-    logger.info("Features enregistrées dans %s (train=%d, test=%d)", out_dir, len(X_train), len(X_test))
+    logger.info(
+        "Features enregistrées dans %s (train=%d, test=%d)",
+        out_dir,
+        len(X_train),
+        len(X_test),
+    )
 
 
 if __name__ == "__main__":

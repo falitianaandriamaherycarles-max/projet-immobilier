@@ -9,9 +9,18 @@ from __future__ import annotations
 
 import pandas as pd
 
-NUMERIC_FEATURES = ["surface_reelle_bati", "nombre_pieces_principales", "surface_terrain"]
+NUMERIC_FEATURES = [
+    "surface_reelle_bati",
+    "nombre_pieces_principales",
+    "surface_terrain",
+]
 CATEGORICAL_FEATURES = ["type_local", "code_departement"]
-FEATURE_NAMES = NUMERIC_FEATURES + ["annee_mutation", "mois_mutation", "type_maison", "dept_prix_m2"]
+FEATURE_NAMES = NUMERIC_FEATURES + [
+    "annee_mutation",
+    "mois_mutation",
+    "type_maison",
+    "dept_prix_m2",
+]
 TARGET = "valeur_fonciere"
 
 
@@ -34,7 +43,8 @@ class FeatureEncoder:
 
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
         out = {
-            c: df[c].to_numpy(dtype="float32") for c in NUMERIC_FEATURES + ["annee_mutation", "mois_mutation"]
+            c: df[c].to_numpy(dtype="float32")
+            for c in NUMERIC_FEATURES + ["annee_mutation", "mois_mutation"]
         }
         out["type_maison"] = (df["type_local"] == "Maison").to_numpy(dtype="float32")
         level = df["code_departement"].map(self.dept_level_).fillna(self.default_level_)
