@@ -289,3 +289,12 @@ def test_suggested_question_avantageux_triggers_estimate(stats_file, monkeypatch
     monkeypatch.setattr(chat, "_model_estimate", lambda *a, **k: None)
     out = chat.respond_rules("Où mon appartement de 60 m² est le plus avantageux ?", {})
     assert out["items"] and out["items"][0]["gap"] is not None
+
+
+def test_long_history_is_trimmed_not_rejected(client):
+    long_answer = "x" * 5000
+    history = [{"role": "assistant" if i % 2 else "user", "content": long_answer} for i in range(12)]
+    r = client.post("/chat", json={"message": "secteurs les plus vendus", "history": history, "slots": {}})
+    assert r.status_code == 200
+    r = client.post("/chat", json={"message": "a" * 501, "history": [], "slots": {}})
+    assert r.status_code == 422

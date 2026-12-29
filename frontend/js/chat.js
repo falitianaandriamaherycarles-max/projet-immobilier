@@ -159,13 +159,16 @@ async function ask(text) {
     const data = await r.json();
     slots = data.slots || {};
     lastSuggestions = data.suggestions || null;
-    history.push({ role: "user", content: text }, { role: "assistant", content: data.answer });
+    history.push({ role: "user", content: text }, { role: "assistant", content: String(data.answer).slice(0, 700) });
     log.push({ role: "assistant", content: data.answer, items: data.items || [], type: slots.type });
     $("#chat-mode", root).textContent = data.mode === "llm" ? " · assistant IA" : " · assistant à règles";
   } catch (e) {
     const msg = e.status === 429 ? "Trop de messages d'un coup : patientez une minute."
       : e.status === 503 ? "Les statistiques ne sont pas encore prêtes. Lancez `dvc repro`, puis redéployez."
-      : "Je n'arrive pas à répondre pour le moment. Vérifiez votre connexion et réessayez.";
+      : e.status === 422 ? "Votre message n'a pas pu être traité (500 caractères maximum). Reformulez-le plus court."
+      : e.status >= 500 ? "Le serveur est momentanément indisponible. Réessayez dans un instant."
+      : e.status ? "Je n'arrive pas à répondre pour le moment. Réessayez."
+      : "Connexion perdue. Vérifiez votre réseau et réessayez.";
     log.push({ role: "assistant", content: msg, error: true });
   }
   busy = false;

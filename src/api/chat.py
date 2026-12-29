@@ -27,7 +27,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from src.api.stats import compact_sector, get_stats
 from src.data.geo import DEPARTEMENT_NAMES
@@ -50,15 +50,33 @@ DEFAULT_OPENAI_MODEL = "openai/gpt-oss-120b"
 # --------------------------------------------------------------------------- modèles d'entrée
 
 
+HISTORY_TURNS = 6
+HISTORY_CHARS = 800
+
+
 class Turn(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
-    content: str = Field(max_length=800)
+    content: str
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=500)
-    history: list[Turn] = Field(default_factory=list, max_length=6)
+    history: list[Turn] = Field(default_factory=list)
     slots: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("history", mode="before")
+    @classmethod
+    def trim_history(cls, value):
+        """L'historique est un simple contexte : on garde les derniers tours et on tronque les longs
+        textes au lieu de rejeter la requête (les réponses formatées dépassent vite 800 caractères)."""
+        if not isinstance(value, list):
+            return value
+        out = []
+        for turn in value[-HISTORY_TURNS:]:
+            if isinstance(turn, dict) and isinstance(turn.get("content"), str):
+                turn = {**turn, "content": turn["content"][:HISTORY_CHARS]}
+            out.append(turn)
+        return out
 
 
 # --------------------------------------------------------------------------- outils de calcul
